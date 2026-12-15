@@ -1,47 +1,108 @@
-# JakWatcher (thư mục dự án: claude-watcher)
+# JakWatcher
 
-Mini-app (macOS + Linux + Windows) theo dõi realtime mọi session **Claude Code** đang chạy trên máy, nhóm theo dự án:
-trạng thái busy / cần bạn / xong / lỗi, thời gian turn hiện tại, tool đang chạy, ETA thống kê, cost. Widget nổi always-on-top + tray + notification. Có cả bản TUI chạy trong terminal.
+Mini-app (Linux, Windows, macOS) theo dõi realtime mọi session **Claude Code** đang chạy trên máy, nhóm theo dự án: trạng thái busy / cần bạn / xong / lỗi, thời gian turn hiện tại, tool đang chạy, ETA thống kê, cost. Gồm một bubble nổi always-on-top, panel chi tiết, icon tray và thông báo. Có cả bản TUI chạy trong terminal.
 
-Chỉ đọc metadata cục bộ (`~/.claude/sessions`, `~/.claude/projects/*.jsonl`), không gửi gì ra ngoài máy, không hiển thị nội dung hội thoại.
+Chỉ đọc metadata cục bộ (`~/.claude/sessions`, `~/.claude/projects/*.jsonl`). Không gửi gì ra ngoài máy, không hiển thị nội dung hội thoại.
+
+- [Cài đặt](#cài-đặt)
+- [Bật hooks](#bật-hooks-khuyến-nghị)
+- [Sử dụng](#bubble--panel)
+- [Chạy từ mã nguồn](#chạy-từ-mã-nguồn)
+- Phát hành bản mới: xem [RELEASE.md](RELEASE.md)
 
 ## Cài đặt
 
-```bash
-npm install
-npm run build
-npm test            # unit test cho core
-```
+Tải file cho hệ điều hành của bạn ở trang [Releases](https://github.com/mockingbitch/jak-watcher/releases). Tên file có dạng `JakWatcher-<version>-<os>-<arch>.<ext>`.
 
-## Chạy
+| Hệ điều hành | File | Ghi chú |
+|---|---|---|
+| Ubuntu / Debian | `JakWatcher-<version>-linux-amd64.deb` | Khuyến nghị: có mục trong menu ứng dụng, gỡ bằng apt |
+| Linux khác | `JakWatcher-<version>-linux-x86_64.AppImage` | Một file chạy được trên mọi distro |
+| Windows 10/11 | `JakWatcher-<version>-win-x64-setup.exe` | Bộ cài, có shortcut và trình gỡ cài đặt |
+| Windows (không cài) | `JakWatcher-<version>-win-x64-portable.exe` hoặc `-win-x64.zip` | Chạy ngay, không ghi vào hệ thống |
+| macOS Apple Silicon (M1+) | `JakWatcher-<version>-mac-arm64.dmg` hoặc `.zip` | |
+| macOS Intel | `JakWatcher-<version>-mac-x64.dmg` hoặc `.zip` | |
 
-```bash
-# TUI trong terminal (q để thoát)
-node packages/tui/dist/cli.js
-node packages/tui/dist/cli.js --once      # in 1 snapshot JSON
-node packages/tui/dist/cli.js --json      # stream JSON mỗi giây
-
-# Widget Electron (always-on-top, tray)
-npm run app
-```
-
-## Bật hooks (khuyến nghị, chính xác hơn cho "done" và "cần permission")
-
-App vẫn chạy được không cần hooks (dựa trên registry + transcript). Để chính xác hơn, in snippet và merge vào `~/.claude/settings.json` (khoá `hooks`):
+Mọi bản đều là x64, riêng macOS có thêm arm64. Kiểm tra file tải về bằng `SHA256SUMS.txt` đi kèm:
 
 ```bash
-node packages/tui/dist/cli.js --hook-snippet
+sha256sum -c SHA256SUMS.txt --ignore-missing      # Linux
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing  # macOS
 ```
 
-Hoặc trong widget: click `hooks: off · copy snippet` ở footer, hoặc menu tray → *Copy hook snippet*. App **không** tự sửa settings của bạn.
+```powershell
+Get-FileHash .\JakWatcher-<version>-win-x64-setup.exe   # Windows: so với dòng tương ứng trong SHA256SUMS.txt
+```
 
-Hook gửi `POST http://127.0.0.1:48763/hook` và luôn `exit 0`, nên không bao giờ chặn Claude kể cả khi app tắt. Đổi port bằng `--port` (TUI) hoặc `hookPort` trong config.
+> **Chưa có ký số.** Không bản nào được ký bằng chứng chỉ thật, nên Windows và macOS sẽ cảnh báo ở lần mở đầu tiên. Cách mở được ghi ở từng mục bên dưới.
 
-**Windows:** snippet copy từ app chạy trên Windows dùng `curl.exe ... -o NUL ...; exit 0`. Claude Code chạy hook bằng Git Bash (mặc định), hoặc PowerShell nếu máy không có Git Bash. Lệnh này viết để chạy được ở cả hai, nhưng mới được kiểm tra trên bash; Git Bash là cách được khuyến nghị. `curl.exe` có sẵn từ Windows 10 1803. File settings nằm ở `%USERPROFILE%\.claude\settings.json`.
+### Linux: .deb (Ubuntu, Debian)
+
+```bash
+sudo apt install ./JakWatcher-<version>-linux-amd64.deb
+```
+
+Mở từ menu ứng dụng (tìm "JakWatcher") hoặc gõ `jakwatcher` trong terminal. App được cài vào `/opt/JakWatcher`, kèm một profile AppArmor để sandbox của Chromium chạy được trên Ubuntu 24.04 trở lên.
+
+Gỡ cài đặt: `sudo apt remove jakwatcher`.
+
+### Linux: AppImage
+
+```bash
+chmod +x JakWatcher-<version>-linux-x86_64.AppImage
+./JakWatcher-<version>-linux-x86_64.AppImage
+```
+
+AppImage cần `libfuse2`. Ubuntu 22.04 trở lên không cài sẵn: `sudo apt install libfuse2t64`. Nếu không muốn cài, chạy với `APPIMAGE_EXTRACT_AND_RUN=1 ./JakWatcher-....AppImage`.
+
+### Windows
+
+**Bộ cài (`setup.exe`):** chạy file, chọn cài *chỉ cho bạn* (mặc định, không cần quyền admin, vào `%LOCALAPPDATA%\Programs\JakWatcher`) hoặc cho mọi user, rồi chọn thư mục cài nếu muốn. Gỡ ở *Settings → Apps → Installed apps → JakWatcher*.
+
+**Portable (`portable.exe`) hoặc `.zip`:** không cần cài. `portable.exe` giải nén vào thư mục tạm mỗi lần mở nên khởi động chậm hơn một chút. Bản `.zip` thì giải nén một lần rồi chạy `JakWatcher.exe`.
+
+Lần đầu mở, SmartScreen báo *"Windows protected your PC"*: bấm **More info → Run anyway**.
+
+Icon nằm ở khay hệ thống, có thể bị gom vào mũi tên `^` trên taskbar (kéo ra ngoài để luôn thấy). Click trái icon khay để mở/đóng panel, chuột phải để mở menu.
+
+### macOS
+
+**`.dmg`:** mở file, kéo **JakWatcher** vào **Applications**.
+**`.zip`:** giải nén, kéo `JakWatcher.app` vào **Applications**.
+
+Vì app chưa được notarize, lần đầu mở: chuột phải vào app → **Open** → **Open**. Nếu macOS báo app "bị hỏng" (thường gặp với bản `.zip`), chạy:
+
+```bash
+xattr -cr /Applications/JakWatcher.app
+```
+
+App chạy ẩn khỏi Dock, chỉ có bubble và icon trên thanh menu. Lần đầu chạy, cho phép Notification khi macOS hỏi.
+
+Gỡ cài đặt: xoá `JakWatcher.app` khỏi Applications. Dữ liệu nằm ở thư mục ghi trong mục [Dữ liệu](#dữ-liệu).
+
+### Lưu ý chung
+
+- Mỗi lúc chỉ chạy một instance. Mở lần thứ hai thì app chỉ đưa cửa sổ đang chạy lên trước rồi thoát.
+- Bản cài và bản chạy từ mã nguồn dùng chung thư mục dữ liệu, nên giữ nguyên cấu hình và lịch sử khi chuyển qua lại.
+- Thoát hẳn app: chuột phải bubble hoặc icon tray → **Thoát**.
+
+## Bật hooks (khuyến nghị)
+
+App chạy được không cần hooks, dựa trên registry và transcript của Claude Code. Bật hooks giúp nhận biết chính xác hơn khi nào một turn **xong** và khi nào Claude **cần permission**.
+
+1. Lấy đoạn cấu hình: menu tray → **Copy hook snippet**, hoặc click `hooks: off · copy snippet` ở footer panel. Chạy từ mã nguồn thì dùng `node packages/tui/dist/cli.js --hook-snippet`.
+2. Dán khối `hooks` vào file settings của Claude Code. Nếu file đã có khoá `hooks` thì gộp vào, đừng ghi đè:
+   - Linux, macOS: `~/.claude/settings.json`
+   - Windows: `%USERPROFILE%\.claude\settings.json`
+3. Mở session Claude Code mới. Footer panel chuyển thành `hooks on` khi app nhận được hook đầu tiên.
+
+App **không** tự sửa settings của bạn. Hook gửi `POST http://127.0.0.1:48763/hook` và luôn `exit 0`, nên không bao giờ chặn Claude, kể cả khi app đang tắt. Đổi port bằng `hookPort` trong config (hoặc `--port` với TUI), rồi copy lại snippet.
+
+**Windows:** snippet copy từ app chạy trên Windows dùng `curl.exe ... -o NUL ...; exit 0`. Claude Code chạy hook bằng Git Bash, hoặc PowerShell nếu máy không có Git Bash. Lệnh được viết để chạy được ở cả hai, nhưng mới được kiểm tra trên bash, nên khuyến nghị dùng Git Bash. `curl.exe` có sẵn từ Windows 10 1803.
 
 ## Bubble + panel
 
-Khi bật app chỉ có một **bubble cú đêm** (64px) luôn nổi trên mọi cửa sổ, mặc định ở mép phải màn hình. Hai mắt cú là đèn trạng thái: xanh dương busy, vàng cần bạn, đỏ lỗi, xanh lá khi vừa xong; nhắm mắt khi mọi session rảnh, chớp mắt mỗi 5–9s khi thức. Badge góc phải là số session busy (hoặc số cần bạn). Tray icon và logo panel dùng cùng hình cú.
+Khi bật app chỉ có một **bubble cú đêm** luôn nổi trên mọi cửa sổ, mặc định ở mép phải màn hình. Hai mắt cú là đèn trạng thái: xanh dương busy, vàng cần bạn, đỏ lỗi, xanh lá khi vừa xong; nhắm mắt khi mọi session rảnh, chớp mắt mỗi 5–9s khi thức. Viền bubble "thở" chậm khi có session busy hoặc đang chờ bạn. Badge góc phải là số session busy (hoặc số cần bạn). Tray icon và logo panel dùng cùng hình cú.
 - Màu theo trạng thái tổng: xanh dương + số = đang có N session busy, vàng + badge = có session cần bạn, đỏ = lỗi, xanh lá nháy = vừa xong, xám = tất cả rảnh.
 - **Click** bubble: mở/đóng panel đầy đủ ngay cạnh bubble (tự chọn bên trái/phải theo vị trí). **Kéo** bubble để di chuyển, vị trí được nhớ. **Chuột phải**: menu.
 - Trong panel: danh sách session theo dự án, elapsed, tool đang chạy, ETA, cost; các nút ghim 📌, gọn ☰, thu gọn ⤡, thoát ✕; footer có 🔔 thông báo, 🔊 âm thanh, lọc idle, độ mờ, copy hook snippet.
@@ -56,9 +117,9 @@ Khi bật app chỉ có một **bubble cú đêm** (64px) luôn nổi trên mọ
 
 - Mặc định bật. Tắt/bật bằng nút 📌 trên header, hoặc menu tray → *Ghim trên cùng*, hoặc `alwaysOnTop` trong `config.json`.
 - Khi ghim, cửa sổ nằm trên mọi app khác, hiện trên mọi workspace, và (macOS) cả khi app khác đang fullscreen.
-- **Linux Wayland (GNOME, KDE):** Wayland không có cơ chế always-on-top, nên app tự khởi động lại một lần qua XWayland (`--ozone-platform=x11`) để ghim được; vì vậy `npm run app` sẽ trả về terminal ngay, app chạy nền, thoát bằng tray → *Thoát*. Đặt `JAKWATCHER_WAYLAND=1` nếu muốn chạy Wayland thuần (khi đó phải tự ghim bằng menu cửa sổ của desktop: GNOME chuột phải thanh tiêu đề → *Always on Top*).
-- **macOS:** dùng level `floating`, không cần cấu hình thêm. Lần đầu chạy, cho phép Notification khi macOS hỏi.
-- **Windows:** ghim hoạt động sẵn. Icon nằm ở khay hệ thống (có thể bị gom vào mũi tên ^ ở taskbar: kéo ra ngoài để luôn thấy). Click trái icon khay = mở/đóng panel, chuột phải = menu.
+- **Linux Wayland (GNOME, KDE):** Wayland không có cơ chế always-on-top, nên app tự khởi động lại một lần qua XWayland (`--ozone-platform=x11`) để ghim được. Vì vậy lệnh chạy app trả về terminal ngay, app chạy nền; thoát bằng tray → *Thoát*. Đặt `JAKWATCHER_WAYLAND=1` nếu muốn chạy Wayland thuần (khi đó phải tự ghim bằng menu cửa sổ của desktop: GNOME chuột phải thanh tiêu đề → *Always on Top*).
+- **macOS:** dùng level `floating`, không cần cấu hình thêm.
+- **Windows:** ghim hoạt động sẵn.
 
 ## Trạng thái & ý nghĩa
 
@@ -75,35 +136,46 @@ ETA = p50 (và p90) của các turn đã hoàn thành trong cùng dự án, **ch
 
 ## Dữ liệu
 
-- Linux: `~/.config/jakwatcher/{config.json,history.json}`
+`config.json`, `history.json` và cache của Chromium nằm ở:
+
+- Linux: `~/.config/jakwatcher/`
 - macOS: `~/Library/Application Support/jakwatcher/`
 - Windows: `%APPDATA%\jakwatcher\`
 
-## Đóng gói
+Gỡ cài đặt không xoá thư mục này. Xoá tay nếu muốn dọn sạch.
+
+## Xử lý sự cố
+
+| Triệu chứng | Cách xử lý |
+|---|---|
+| Bấm mở mà không thấy gì (Linux) | Có thể một instance khác đang chạy: `ss -ltnp \| grep 48763` cho biết process nào giữ cổng hook. Ngoài ra kiểm tra không còn file `jakwatcher.desktop` cũ trong `~/.local/share/applications/` lấn át bản cài. |
+| AppImage báo `libfuse.so.2` | `sudo apt install libfuse2t64`, hoặc chạy với `APPIMAGE_EXTRACT_AND_RUN=1`. |
+| Footer báo `hooks off` | Chưa dán snippet, hoặc chưa mở session mới sau khi dán. Xem [Bật hooks](#bật-hooks-khuyến-nghị). |
+| Session không hiện, hoặc trạng thái sai sau khi cập nhật Claude Code | App dựa vào file registry nội bộ, không được tài liệu hoá, của Claude Code (`~/.claude/sessions/*.json`), nên có thể bị ảnh hưởng khi định dạng đổi. Báo lỗi kèm phiên bản Claude Code. |
+| macOS báo app "bị hỏng" | `xattr -cr /Applications/JakWatcher.app` |
+
+## Chạy từ mã nguồn
+
+Cần Node.js và npm (đã dùng Node.js 24).
 
 ```bash
+npm install
 npm run build
-cd packages/app
-npm run dist:linux     # AppImage + deb (x64). Cài deb: sudo apt install ./JakWatcher-<version>-linux-amd64.deb
-npm run dist:win       # NSIS installer + portable .exe (x64): trên Linux cần wine có cả 32-bit (wine32:i386)
-npx electron-builder --win zip --x64   # bản zip giải nén là chạy: build được từ Linux, không cần wine
-npm run dist:mac       # dmg + zip (arm64, x64); CHỈ chạy trên macOS
-npm run dist:mac-zip   # zip (arm64, x64) build từ Linux: không ký số, xem bên dưới
-npx electron-builder --linux dir   # chỉ đóng gói thư mục để thử nhanh
+npm test            # unit test cho core
+
+# TUI trong terminal (q để thoát)
+node packages/tui/dist/cli.js
+node packages/tui/dist/cli.js --once      # in 1 snapshot JSON
+node packages/tui/dist/cli.js --json      # stream JSON mỗi giây
+
+# Widget Electron (always-on-top, tray)
+npm run app
 ```
 
-File ra ở `packages/app/release/`, tên dạng `JakWatcher-<version>-<os>-<arch>.<ext>`.
-
-AppImage cần `libfuse2` (Ubuntu 22.04+: `sudo apt install libfuse2t64`), hoặc chạy với `APPIMAGE_EXTRACT_AND_RUN=1`.
-
-**Ký số (chưa có):** không bản nào được ký bằng chứng chỉ thật.
-- Windows: SmartScreen sẽ cảnh báo "Windows protected your PC" → *More info* → *Run anyway*.
-- macOS: bản build trên Mac được electron-builder ký ad-hoc; bản `.zip` build từ Linux thì không ký gì. Cả hai đều chưa notarize, nên lần đầu mở: chuột phải app → *Open*, hoặc `xattr -cr /Applications/JakWatcher.app`. Muốn phát hành cho người khác dùng thoải mái thì cần Apple Developer ID + notarize, và chứng chỉ code signing cho Windows.
-
-App icon là hình cú tại `packages/app/build/icon.svg` (nguồn) và `icon.png` 1024px cùng bộ `build/icons/` 16–512px. Đổi icon: sửa SVG rồi rasterize lại bằng Electron (xem `scratchpad/mock/icon-shot.js` trong phiên tạo, hoặc bất kỳ công cụ SVG→PNG nào). Binary Linux tên `jakwatcher`; entry desktop "JakWatcher" trong nhóm Development.
+Đóng gói và phát hành: xem [RELEASE.md](RELEASE.md).
 
 ## Cấu trúc
 
 - `packages/core` — collector không phụ thuộc UI: registry, transcript tailer, hook server, state machine, history, ETA
 - `packages/tui` — CLI/TUI
-- `packages/app` — Electron widget
+- `packages/app` — Electron widget (bubble, panel, hộp thoại, tray); icon nguồn ở `packages/app/build/icon.svg`

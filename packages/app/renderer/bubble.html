@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>JakWatcher</title>
+<style>
+  :root { --busy: #4f8cff; --needs: #ffc233; --error: #ff5c5c; --done: #3ddc84; --idle: #5b6477; }
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  body { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; cursor: grab; }
+  body.dragging { cursor: grabbing; }
+  .wrap { position: relative; width: 44px; height: 44px; filter: drop-shadow(0 3px 8px rgba(0,0,0,.55)); transition: transform .15s; }
+  .wrap:hover { transform: scale(1.06); } .wrap:active { transform: scale(.97); }
+  svg { display: block; overflow: visible; }
+  .disc { fill: url(#bg); stroke: var(--idle); stroke-width: 1.6; transition: stroke .3s; }
+  .glow { fill: none; stroke-width: 8; opacity: 0; transition: opacity .3s; }
+  .body { fill: #39415a; stroke: #4a546e; stroke-width: 1.2; }
+  .belly { fill: #46506a; }
+  .eye { fill: #0b0d11; }
+  .iris { fill: var(--idle); transition: fill .3s, r .3s; }
+  .shine { fill: #fff; }
+  .beak { fill: #ffc233; }
+  .lid { fill: #39415a; transform-origin: center; transform: scaleY(0); transition: transform .18s; }
+  .eyes { transform-origin: 28px 27px; }
+  /* states */
+  /* busy / needs_you glow "breathes" via breathe() in the script, not a CSS animation (see there). */
+  .busy .disc { stroke: var(--busy); } .busy .iris { fill: var(--busy); } .busy .glow { stroke: var(--busy); opacity: .18; transition: none; }
+  .needs_you .disc { stroke: var(--needs); stroke-width: 2.2; } .needs_you .iris { fill: var(--needs); } .needs_you .glow { stroke: var(--needs); opacity: .28; transition: none; }
+  .error .disc { stroke: var(--error); } .error .iris { fill: var(--error); } .error .glow { stroke: var(--error); opacity: .25; }
+  .done .disc { stroke: var(--done); } .done .iris { fill: var(--done); } .done .glow { stroke: var(--done); opacity: .35; }
+  .idle .lid { transform: scaleY(1); }         /* eyes closed while nothing runs */
+  .blink .lid { transform: scaleY(1); }
+  .open .disc { stroke-dasharray: 3 2; }
+  .wrap.wake { animation: wake .35s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes wake { 0% { transform: scale(1) } 40% { transform: scale(1.12) rotate(-4deg) } 100% { transform: scale(1) } }
+  .badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--busy); color: #fff;
+    font: 800 10px/16px -apple-system, "Segoe UI", Inter, Roboto, sans-serif; text-align: center; display: none; border: 2px solid #0f1116; box-sizing: border-box; }
+  .badge.show { display: block; } .badge.needs { background: var(--needs); color: #1a1300; } .badge.err { background: var(--error); }
+  .badge.pop { animation: pop .3s cubic-bezier(.2,1.6,.4,1); } @keyframes pop { 0% { transform: scale(.4) } 100% { transform: scale(1) } }
+</style>
+</head>
+<body>
+<div class="wrap idle" id="w">
+  <svg width="44" height="44" viewBox="0 0 56 56">
+    <defs><radialGradient id="bg" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#2a3142"/><stop offset="1" stop-color="#111419"/></radialGradient>
+      <clipPath id="cl"><circle cx="21.5" cy="27" r="6.2"/></clipPath><clipPath id="cr"><circle cx="34.5" cy="27" r="6.2"/></clipPath></defs>
+    <circle class="glow" cx="28" cy="28" r="25"/>
+    <circle class="disc" cx="28" cy="28" r="25"/>
+    <path class="body" d="M14 20 L18 12 L24 18 H32 L38 12 L42 20 V36 A14 14 0 0 1 14 36 Z"/>
+    <path class="belly" d="M20 36 Q28 46 36 36 Q28 40 20 36 Z"/>
+    <g class="eyes">
+      <circle class="eye" cx="21.5" cy="27" r="6"/><circle class="eye" cx="34.5" cy="27" r="6"/>
+      <circle class="iris" cx="21.5" cy="27" r="3.6"/><circle class="iris" cx="34.5" cy="27" r="3.6"/>
+      <circle class="shine" cx="22.8" cy="25.6" r="1.1"/><circle class="shine" cx="35.8" cy="25.6" r="1.1"/>
+      <g clip-path="url(#cl)"><rect class="lid" x="15" y="21" width="13" height="12.5" style="transform-origin:21.5px 27px"/></g>
+      <g clip-path="url(#cr)"><rect class="lid" x="28" y="21" width="13" height="12.5" style="transform-origin:34.5px 27px"/></g>
+    </g>
+    <path class="beak" d="M26 33 L28 36.5 L30 33 Z"/>
+  </svg>
+  <div class="badge" id="badge"></div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let open = false, prevState = 'idle', prevNeeds = 0;
+  function render(sessions) {
+    const now = Date.now();
+    const live = sessions.filter(s => s.state !== 'ended');
+    const busy = live.filter(s => s.state === 'busy').length;
+    const needs = live.filter(s => s.state === 'needs_you').length;
+    const err = live.filter(s => s.state === 'error').length;
+    const doneFlash = live.some(s => s.state === 'idle' && s.lastTurn && s.lastTurn.kind === 'done' && now - s.lastTurn.endedAt < 3000);
+    const st = needs ? 'needs_you' : err ? 'error' : busy ? 'busy' : doneFlash ? 'done' : 'idle';
+    const w = $('w');
+    const wasBlinking = w.classList.contains('blink');
+    w.className = 'wrap ' + st + (open ? ' open' : '') + (wasBlinking ? ' blink' : '');
+    breathe(st);
+    if (prevState === 'idle' && st !== 'idle') { w.classList.add('wake'); setTimeout(() => w.classList.remove('wake'), 400); }
+    const b = $('badge');
+    const text = needs ? String(needs) : err ? '!' : busy ? String(busy) : '';
+    b.textContent = text;
+    b.className = 'badge' + (text ? ' show' : '') + (needs ? ' needs' : err ? ' err' : '');
+    if (needs > prevNeeds) { b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 350); }
+    prevNeeds = needs; prevState = st;
+    w.title = `${live.length} session · ${busy} busy${needs ? ` · ${needs} cần bạn` : ''}${err ? ` · ${err} lỗi` : ''}\nClick: mở/đóng panel · Kéo: di chuyển · Chuột phải: menu`;
+  }
+  // Slow breathing glow while busy / waiting on you. Stepped at ~5 fps from JS on purpose: an infinite CSS
+  // animation repaints this transparent always-on-top window at 60 fps: the whole app measured 18-45% of a
+  // CPU core (mostly the GPU process) for as long as any session was busy. Stepped like this: ~7%.
+  const BREATHE_PERIOD_MS = { busy: 2600, needs_you: 1300 };
+  const BREATHE_STEP_MS = 200;
+  const glow = document.querySelector('.glow');
+  let breathTimer = null, breathState = '';
+  function breathe(st) {
+    if (st === breathState) return;
+    breathState = st;
+    clearInterval(breathTimer); breathTimer = null;
+    glow.style.opacity = '';
+    const period = BREATHE_PERIOD_MS[st];
+    if (!period) return;
+    const t0 = performance.now();
+    const step = () => {
+      const phase = ((performance.now() - t0) % period) / period;
+      const v = (0.22 - 0.10 * Math.cos(2 * Math.PI * phase)).toFixed(2); // .12 .. .32
+      if (glow.style.opacity !== v) glow.style.opacity = v;
+    };
+    step();
+    breathTimer = setInterval(step, BREATHE_STEP_MS);
+  }
+  // Blink every 5–9s while awake.
+  (function blinkLoop() {
+    const w = $('w');
+    setTimeout(() => { if (!w.classList.contains('idle')) { w.classList.add('blink'); setTimeout(() => w.classList.remove('blink'), 140); } blinkLoop(); }, 5000 + Math.random() * 4000);
+  })();
+  let down = null, moved = false;
+  $('w').addEventListener('mousedown', (e) => { if (e.button !== 0) return; down = { x: e.screenX, y: e.screenY }; moved = false; });
+  window.addEventListener('mousemove', (e) => {
+    if (!down) return;
+    if (!moved && Math.hypot(e.screenX - down.x, e.screenY - down.y) > 4) { moved = true; document.body.classList.add('dragging'); watcher.action('dragStart', 'bubble'); }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (!down) return;
+    if (moved) watcher.action('dragEnd', 'bubble'); else if (e.button === 0) watcher.action('togglePanel').then(v => { open = !!v; $('w').classList.toggle('open', open); });
+    down = null; moved = false; document.body.classList.remove('dragging');
+  });
+  window.addEventListener('blur', () => { if (down && moved) watcher.action('dragEnd', 'bubble'); down = null; moved = false; document.body.classList.remove('dragging'); });
+  $('w').addEventListener('contextmenu', (e) => { e.preventDefault(); watcher.action('bubbleMenu'); });
+  $('w').addEventListener('mouseenter', () => { if (!open) watcher.action('hover', true); });
+  $('w').addEventListener('mouseleave', () => watcher.action('hover', false));
+  $('w').addEventListener('mousedown', () => watcher.action('hover', false));
+  watcher.onSnapshot(render);
+  watcher.onConfig((c) => { open = !!c.panelOpen; $('w').classList.toggle('open', open); });
+  watcher.ready().then(render);
+</script>
+</body>
+</html>

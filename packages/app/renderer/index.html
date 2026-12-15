@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JakWatcher</title>
+<style>
+  :root {
+    --bg: #0f1116; --bg-2: #151821; --bg-3: #1b1f2a; --line: #262b38; --line-2: #333a4a;
+    --fg: #eef1f7; --fg-2: #aab2c5; --muted: #8089a0;
+    --busy: #4f8cff; --needs: #ffc233; --done: #3ddc84; --error: #ff5c5c; --idle: #5b6477; --sub: #c58af9; --accent: #9fb3ff;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: Inter, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --r: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 12.5px/1.4 var(--sans); overflow: hidden; }
+  body { display: flex; flex-direction: column; user-select: none; -webkit-user-select: none;
+    background: radial-gradient(1200px 400px at -10% -20%, rgba(79,140,255,.10), transparent 60%), radial-gradient(800px 300px at 120% 0%, rgba(197,138,249,.07), transparent 60%), var(--bg); }
+
+  /* header */
+  header { -webkit-app-region: drag; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border-bottom: 1px solid var(--line); background: rgba(21,24,33,.75); backdrop-filter: blur(10px); }
+  header .logo { width: 22px; height: 22px; border-radius: 7px; background: linear-gradient(135deg, #2a3142, #111419); border: 1px solid var(--line-2); display: grid; place-items: center; flex: none; }
+  header .logo svg { stroke: var(--accent); }
+  header .title { font-weight: 650; letter-spacing: .2px; font-size: 13px; }
+  header .chips { display: flex; gap: 5px; margin-left: 2px; }
+  .chip { font: 600 10.5px/1 var(--mono); padding: 4px 7px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--fg-2); background: var(--bg-2); display: inline-flex; gap: 5px; align-items: center; }
+  .chip i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .chip.busy i { background: var(--busy); box-shadow: 0 0 6px var(--busy); } .chip.needs i { background: var(--needs); box-shadow: 0 0 6px var(--needs); } .chip.idle i { background: var(--idle); }
+  header .spacer { flex: 1; }
+  header .ctl, footer .ctl { -webkit-app-region: no-drag; }
+  .ib { width: 26px; height: 26px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--fg-2); display: grid; place-items: center; cursor: pointer; padding: 0; transition: background .12s, color .12s, border-color .12s; }
+  .ib:hover { background: var(--bg-3); color: var(--fg); border-color: var(--line-2); }
+  .ib.on { color: var(--accent); background: rgba(159,179,255,.10); border-color: rgba(159,179,255,.35); }
+  .ib.danger:hover { color: var(--error); border-color: rgba(255,92,92,.4); background: rgba(255,92,92,.08); }
+  .ib svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* tabs */
+  nav { display: flex; gap: 2px; padding: 6px 10px 0; }
+  nav button { background: transparent; border: 0; color: var(--muted); font: 600 11.5px var(--sans); padding: 6px 10px; border-radius: 7px 7px 0 0; cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.on { color: var(--fg); border-bottom-color: var(--accent); }
+  nav .count { font-family: var(--mono); color: var(--muted); margin-left: 4px; font-weight: 500; }
+
+  main { flex: 1; overflow-y: auto; padding: 6px 10px 8px; position: relative; }
+  main::-webkit-scrollbar { width: 6px; } main::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
+
+  /* settings popover */
+  .pop { position: absolute; top: 40px; right: 8px; z-index: 10; width: 250px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.55); padding: 6px; display: none; }
+  .pop.show { display: block; animation: popin .15s ease-out; }
+  @keyframes popin { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
+  .pop .it { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 12px; }
+  .pop .it:hover { background: var(--bg-3); }
+  .pop .it .lbl { flex: 1; } .pop .it .hint { color: var(--muted); font-size: 10.5px; display: block; margin-top: 1px; }
+  .sw { width: 30px; height: 17px; border-radius: 9px; background: var(--line-2); position: relative; flex: none; transition: background .15s; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--fg-2); transition: left .15s, background .15s; }
+  .sw.on { background: var(--accent); } .sw.on::after { left: 15px; background: #0f1116; }
+  .pop .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  .pop input[type=number] { width: 48px; background: var(--bg-3); border: 1px solid var(--line-2); color: var(--fg); border-radius: 6px; padding: 3px 6px; font: 500 11px var(--mono); }
+  .pop input[type=range] { width: 90px; accent-color: var(--accent); }
+  .pop .ft { color: var(--muted); font: 500 10px var(--mono); padding: 6px 8px 2px; }
+
+  /* project card */
+  .project { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 7px; overflow: hidden; }
+  .project.has-needs { border-color: rgba(255,194,51,.45); } .project.has-busy { border-color: rgba(79,140,255,.35); }
+  .ph { display: flex; align-items: center; gap: 8px; padding: 8px 10px 7px; border-bottom: 1px solid var(--line);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 14%, transparent), transparent 55%); }
+  .ph .accent { width: 4px; height: 18px; border-radius: 2px; background: var(--pc); box-shadow: 0 0 8px color-mix(in srgb, var(--pc) 60%, transparent); }
+  .ph .fi { width: 14px; height: 14px; stroke: var(--pc); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ph b { font-weight: 750; font-size: 14.5px; letter-spacing: .1px; color: var(--pc); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ph b:hover { text-decoration: underline dotted; filter: brightness(1.15); }
+  .ph .branch { font: 500 10.5px var(--mono); color: var(--fg-2); background: var(--bg-3); border: 1px solid var(--line); padding: 2px 6px; border-radius: 5px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph .branch svg { width: 10px; height: 10px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -1px; margin-right: 3px; }
+  .ph .n { margin-left: auto; color: var(--muted); font: 500 10.5px var(--mono); }
+
+  /* session row */
+  .row { display: grid; grid-template-columns: 18px 1fr auto; column-gap: 9px; align-items: center; padding: 8px 10px; cursor: pointer; transition: background .12s; border-top: 1px solid rgba(255,255,255,.03); }
+  .row:first-of-type { border-top: 0; }
+  .row:hover { background: rgba(255,255,255,.025); }
+  .dot { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--idle); justify-self: center; }
+  .dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid transparent; }
+  /* Infinite animations run at ~5-10 fps via steps(): at 60 fps they cost ~25% of a CPU core while the panel was open. */
+  .busy .dot { background: var(--busy); } .busy .dot::after { border-color: var(--busy); animation: ring 1.6s steps(8) infinite; }
+  .needs_you .dot { background: var(--needs); } .needs_you .dot::after { border-color: var(--needs); animation: ring .9s steps(5) infinite; }
+  .error .dot { background: var(--error); } .starting .dot { background: var(--accent); }
+  .flash .dot { background: var(--done); box-shadow: 0 0 10px var(--done); }
+  .ended { opacity: .45; }
+  @keyframes ring { 0% { transform: scale(.6); opacity: .9 } 100% { transform: scale(1.5); opacity: 0 } }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .meta { display: flex; gap: 5px; align-items: center; margin-top: 3px; flex-wrap: nowrap; overflow: hidden; }
+  .tag { font: 500 10.5px var(--mono); color: var(--fg-2); background: var(--bg-3); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+  .tag svg { width: 10px; height: 10px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .tag.tool { color: #cfe0ff; border-color: rgba(79,140,255,.35); background: rgba(79,140,255,.10); }
+  .tag.sub { color: var(--sub); border-color: rgba(197,138,249,.35); }
+  .tag.warn { color: var(--needs); border-color: rgba(255,194,51,.35); }
+  .right { text-align: right; min-width: 72px; }
+  .state { font: 700 10px/1 var(--mono); letter-spacing: .8px; text-transform: uppercase; }
+  .busy .state { color: var(--busy); } .needs_you .state { color: var(--needs); } .error .state { color: var(--error); } .flash .state { color: var(--done); }
+  .idle .state, .ended .state, .starting .state { color: var(--muted); }
+  .time { font: 600 14px/1.2 var(--mono); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .idle .time, .ended .time { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .compact .meta, .compact .track { display: none; } .compact .row { padding: 5px 10px; } .compact .time { font-size: 12px; }
+
+  /* eta track */
+  .track { grid-column: 2 / 4; margin-top: 6px; }
+  .track .bar { position: relative; height: 4px; border-radius: 2px; background: var(--bg-3); overflow: visible; }
+  .track .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: linear-gradient(90deg, #4f8cff, #8fb5ff); transition: width .6s linear; }
+  .track .fill.over { background: linear-gradient(90deg, #ffc233, #ffdd80); }
+  .track .fill.indet { width: 30% !important; animation: slide 1.4s steps(7) infinite; opacity: .7; }
+  @keyframes slide { 0% { left: 0 } 50% { left: 70% } 100% { left: 0 } }
+  .track .mark { position: absolute; top: -3px; width: 2px; height: 10px; background: var(--line-2); }
+  .track .mark.p50 { background: var(--fg-2); }
+  .track .lbl { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font: 500 11px var(--sans); margin-top: 4px; }
+  .track .lbl b { color: var(--fg-2); font-weight: 600; } .track .lbl .ok { color: var(--fg-2); } .track .lbl .over { color: var(--needs); font-weight: 600; }
+
+  /* detail drawer */
+  .detail { grid-column: 1 / 4; display: none; margin-top: 8px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: 11px var(--mono); color: var(--fg-2); }
+  .row.open .detail { display: block; }
+  .detail .kv { display: grid; grid-template-columns: 92px 1fr; gap: 3px 8px; }
+  .detail .kv span:nth-child(odd) { color: var(--muted); }
+  .detail .kv span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .detail .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .btn { white-space: nowrap; font: 600 11px var(--sans); padding: 5px 9px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--fg); cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* history */
+  .hist { display: grid; grid-template-columns: 18px 1fr auto auto; column-gap: 9px; align-items: center; padding: 7px 10px; border-top: 1px solid rgba(255,255,255,.03); }
+  .hist .k { width: 8px; height: 8px; border-radius: 2px; justify-self: center; }
+  .hist .k.done { background: var(--done); } .hist .k.needs_you { background: var(--needs); } .hist .k.error { background: var(--error); }
+  .hist .p { font-weight: 600; } .hist .s { color: var(--muted); font: 10.5px var(--mono); }
+  .hist.trivial { opacity: .45; } .hist.trivial .p { font-weight: 500; }
+  .hist .d { font: 600 12px var(--mono); } .hist .ago { color: var(--muted); font: 10.5px var(--mono); min-width: 52px; text-align: right; }
+  .stat { padding: 8px 10px; border-top: 1px solid rgba(255,255,255,.03); }
+  .stat .top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .stat b { font-weight: 600; white-space: nowrap; } .stat .n { color: var(--muted); font: 10.5px var(--mono); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat .vals { margin-left: auto; font: 600 11px var(--mono); color: var(--fg-2); white-space: nowrap; } .stat .vals span { color: var(--muted); font-weight: 500; }
+  .stat .bar { position: relative; height: 5px; border-radius: 3px; background: var(--bg-3); margin-top: 6px; }
+  .stat .bar .p50 { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #4f8cff, #8fb5ff); }
+  .stat .bar .p90 { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(79,140,255,.18); }
+  .stat.few { opacity: .55; }
+  .note { color: var(--muted); font-size: 11px; padding: 8px 10px; }
+  .empty { color: var(--muted); padding: 28px 12px; text-align: center; line-height: 1.6; }
+  .empty code { font-family: var(--mono); color: var(--fg-2); }
+
+  /* footer */
+  footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); background: rgba(21,24,33,.8); backdrop-filter: blur(10px); color: var(--muted); font-size: 11px; }
+  footer .sep { width: 1px; height: 16px; background: var(--line-2); margin: 0 4px; }
+  footer .spacer { flex: 1; }
+  .hooks { white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; font: 600 10.5px var(--mono); padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line-2); cursor: default; }
+  .hooks i { width: 6px; height: 6px; border-radius: 50%; background: var(--idle); }
+  .hooks.on { color: var(--done); border-color: rgba(61,220,132,.35); } .hooks.on i { background: var(--done); box-shadow: 0 0 6px var(--done); }
+  .hooks.off { color: var(--needs); border-color: rgba(255,194,51,.35); cursor: pointer; } .hooks.off i { background: var(--needs); }
+  footer .ver { font: 500 10.5px var(--mono); color: var(--muted); }
+  footer .upd { font: 500 10.5px var(--mono); color: var(--muted); }
+  .toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(10px); background: var(--bg-3); border: 1px solid var(--line-2); color: var(--fg); padding: 6px 12px; border-radius: 8px; font-size: 11.5px; opacity: 0; transition: .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 7 3 3H7l3-3z"/></symbol>
+  <symbol id="i-rows" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 56 56"><path d="M8 20 L14 6 L22 14 H34 L42 6 L48 20 V36 A20 20 0 0 1 8 36 Z" fill="currentColor" stroke="none"/><circle cx="20" cy="28" r="6" fill="#0f1116" stroke="none"/><circle cx="36" cy="28" r="6" fill="#0f1116" stroke="none"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></symbol>
+</svg>
+
+<header>
+  <div class="logo"><svg width="14" height="14" style="color:var(--accent)"><use href="#i-logo"/></svg></div>
+  <span class="title">JakWatcher</span>
+  <span class="chips" id="chips"></span>
+  <span class="spacer"></span>
+  <button class="ib ctl" id="compact" title="Chế độ gọn"><svg><use href="#i-rows"/></svg></button>
+  <button class="ib ctl" id="gear" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
+  <button class="ib ctl" id="hide" title="Thu gọn về bubble"><svg><use href="#i-collapse"/></svg></button>
+  <button class="ib ctl danger" id="quit" title="Thoát app"><svg><use href="#i-x"/></svg></button>
+</header>
+<div class="pop" id="pop">
+  <div class="it" data-k="alwaysOnTop"><span class="lbl">Panel luôn trên cùng<span class="hint">Bubble thì luôn nổi, không phụ thuộc mục này</span></span><span class="sw"></span></div>
+  <div class="it" data-k="speech"><span class="lbl">Hộp thoại cạnh bubble<span class="hint">Khi xong, cần bạn, hoặc lỗi</span></span><span class="sw"></span></div>
+  <div class="it" data-k="notifications"><span class="lbl">Thông báo hệ thống</span><span class="sw"></span></div>
+  <div class="it" data-k="sound"><span class="lbl">Âm thanh</span><span class="sw"></span></div>
+  <div class="it" data-k="startExpanded"><span class="lbl">Mở panel khi khởi động</span><span class="sw"></span></div>
+  <div class="sep"></div>
+  <div class="it" style="cursor:default"><span class="lbl">Ẩn session rảnh quá<span class="hint">0 = không ẩn</span></span><input id="hideIdle" type="number" min="0" max="999"> <span style="color:var(--muted);font-size:11px">phút</span></div>
+  <div class="it" style="cursor:default"><span class="lbl">Độ mờ panel</span><input id="opacity" type="range" min="0.3" max="1" step="0.05"></div>
+  <div class="sep"></div>
+  <div class="it" id="copyHook"><span class="lbl">Copy khối hooks<span class="hint">Dán vào ~/.claude/settings.json</span></span><svg style="width:13px;height:13px;stroke:var(--fg-2);fill:none;stroke-width:2"><use href="#i-copy"/></svg></div>
+  <div class="ft" id="ver"></div>
+</div>
+<nav>
+  <button class="on" data-tab="live">Sessions<span class="count" id="cLive"></span></button>
+  <button data-tab="hist">Lịch sử<span class="count" id="cHist"></span></button>
+  <button data-tab="stats">Thống kê</button>
+</nav>
+<main id="main"><div id="list"><div class="empty">Đang tìm session Claude Code…</div></div></main>
+<footer>
+  <span class="hooks ctl" id="hooks"><i></i><span>hooks</span></span>
+  <span class="spacer"></span>
+  <span class="upd" id="upd"></span>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  let cfg = { hideIdleMinutes: 30, opacity: 0.96, alwaysOnTop: true, compact: false, notifications: true, sound: false };
+  let sessions = [], history = [], tab = 'live';
+  const openRows = new Set();
+
+  const fmt = (ms) => { if (!isFinite(ms) || ms < 0) return '—'; const s = Math.floor(ms / 1000); if (s < 60) return s + 's'; const m = Math.floor(s / 60); if (m < 60) return m + 'm' + String(s % 60).padStart(2, '0') + 's'; const h = Math.floor(m / 60); return h + 'h' + String(m % 60).padStart(2, '0') + 'm'; };
+  const isTrivial = (t) => t.toolCount === 0 && t.durationMs < 60000;
+  const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const coarse = (ms) => { if (!isFinite(ms) || ms < 0) return '—'; const s = Math.round(ms / 1000); if (s < 60) return s + 's'; const m = Math.round(s / 60); if (m < 60) return m + 'm'; const h = Math.floor(m / 60); return h + 'h' + String(m % 60).padStart(2, '0'); };
+  const ago = (t) => { const d = Date.now() - t; if (d < 60000) return 'vừa xong'; if (d < 3600000) return Math.floor(d / 60000) + 'm trước'; if (d < 86400000) return Math.floor(d / 3600000) + 'h trước'; return Math.floor(d / 86400000) + 'd trước'; };
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ico = (n) => `<svg><use href="#${n}"/></svg>`;
+  const rank = { needs_you: 0, busy: 1, error: 2, starting: 3, idle: 4, ended: 5 };
+  const stateLabel = { busy: 'BUSY', needs_you: 'WAIT', error: 'ERROR', idle: 'IDLE', ended: 'ENDED', starting: 'START' };
+  const projColor = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 72% 74%)`; };
+  const toolIcon = (d) => /Bash|Shell/.test(d) ? 'i-term' : /Edit|Write|Read|Glob|Grep/.test(d) ? 'i-code' : /Agent|Task/.test(d) ? 'i-cpu' : 'i-bolt';
+  let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1600); }
+
+  function visibleSessions() {
+    const now = Date.now(), hideMs = (cfg.hideIdleMinutes || 0) * 60000;
+    return sessions.filter(s => !(s.state === 'idle' && hideMs > 0 && now - s.lastActivityAt > hideMs));
+  }
+
+  function renderHeader(list) {
+    const busy = list.filter(s => s.state === 'busy').length, needs = list.filter(s => s.state === 'needs_you').length, idle = list.length - busy - needs;
+    $('#chips').innerHTML = `<span class="chip busy"><i></i>${busy}</span>${needs ? `<span class="chip needs"><i></i>${needs}</span>` : ''}<span class="chip idle"><i></i>${idle}</span>`;
+    document.title = needs ? `(${needs}!) JakWatcher` : busy ? `(${busy}) JakWatcher` : 'JakWatcher';
+    $('#cLive').textContent = list.length || ''; $('#cHist').textContent = history.filter(t => t.endedAt >= startOfDay()).length || '';
+    const on = sessions.some(s => s.hooksSeen);
+    const h = $('#hooks'); h.className = 'hooks ctl ' + (on ? 'on' : 'off'); h.querySelector('span').textContent = on ? 'hooks on' : 'hooks off'; h.title = on ? 'Claude Code đang gửi hook event tới app' : 'Chưa nhận hook nào. Click để copy khối hooks, dán vào ~/.claude/settings.json';
+    $('#upd').textContent = 'cập nhật ' + new Date().toLocaleTimeString();
+  }
+
+  function trackHtml(s, now) {
+    const el = now - (s.turnStartedAt || now);
+    if (!s.eta) return `<div class="track"><div class="bar"><div class="fill indet"></div></div><div class="lbl"><span>Chưa đủ lịch sử để ước lượng (cần 3 turn có dùng tool)</span></div></div>`;
+    const scale = Math.max(s.eta.p90Ms * 1.15, el * 1.05);
+    const pct = (v) => Math.min(100, v / scale * 100).toFixed(1) + '%';
+    const over = el > s.eta.p90Ms;
+    return `<div class="track"><div class="bar"><div class="fill ${over ? 'over' : ''}" style="width:${pct(el)}"></div><div class="mark p50" style="left:${pct(s.eta.p50Ms)}" title="p50"></div><div class="mark" style="left:${pct(s.eta.p90Ms)}" title="p90"></div></div>
+      <div class="lbl" title="Dựa trên ${s.eta.n} turn gần đây của dự án này (p50 / p90)"><span>Thường xong trong <b>~${coarse(s.eta.p50Ms)}</b>, hiếm khi quá ${coarse(s.eta.p90Ms)}</span><span class="${over ? 'over' : 'ok'}">${over ? 'Lâu hơn thường lệ' : el > s.eta.p50Ms ? 'Vẫn trong khoảng thường' : 'Còn ~' + coarse(s.eta.p50Ms - el)}</span></div></div>`;
+  }
+
+  function sessionRow(s, now) {
+    const flash = s.state === 'idle' && s.lastTurn && s.lastTurn.kind === 'done' && now - s.lastTurn.endedAt < 8000;
+    const label = flash ? 'DONE' : stateLabel[s.state] || s.state;
+    const elapsed = s.turnStartedAt ? fmt(now - s.turnStartedAt) : s.lastTurn ? `trước: ${fmt(s.lastTurn.durationMs)}` : '';
+    const tags = [];
+    if (s.state === 'busy' && s.detail) tags.push(`<span class="tag tool">${ico(toolIcon(s.detail))}${esc(s.detail.replace('tool: ', ''))}</span>`);
+    if (s.state === 'needs_you') tags.push(`<span class="tag warn">${ico('i-bolt')}${s.detail === 'permission' ? 'chờ bạn cho phép tool' : 'đang hỏi bạn'}</span>`);
+    if (s.state === 'error') tags.push(`<span class="tag warn">${esc(s.detail)}</span>`);
+    if (s.turnToolCount) tags.push(`<span class="tag">${s.turnToolCount} tools</span>`);
+    if (s.subagentsActive) tags.push(`<span class="tag sub">${ico('i-cpu')}${s.subagentsActive} subagent</span>`);
+    if (s.costUSD != null) tags.push(`<span class="tag">$${s.costUSD.toFixed(2)}</span>`);
+    tags.push(`<span class="tag">${esc(s.entrypoint === 'claude-vscode' ? 'vscode' : s.entrypoint)}</span>`);
+    const open = openRows.has(s.sessionId);
+    return `<div class="row ${s.state} ${flash ? 'flash' : ''} ${open ? 'open' : ''}" data-sid="${esc(s.sessionId)}">
+      <div class="dot"></div>
+      <div><div class="name">${esc(s.name)}</div><div class="meta">${tags.join('')}</div></div>
+      <div class="right"><div class="state">${esc(label)}</div><div class="time">${elapsed}</div></div>
+      ${s.state === 'busy' ? trackHtml(s, now) : ''}
+      <div class="detail"><div class="kv">
+        <span>session</span><span title="${esc(s.sessionId)}">${esc(s.sessionId.slice(0, 8))}… · pid ${s.pid}</span>
+        <span>thư mục</span><span title="${esc(s.cwd)}">${esc(s.cwd)}</span>
+        <span>chạy từ</span><span>${esc(s.entrypoint === 'claude-vscode' ? 'VS Code' : s.entrypoint)} · v${esc(s.version || '?')} · từ ${new Date(s.sessionStartedAt).toLocaleTimeString()}</span>
+        <span>cập nhật qua</span><span>${s.hooksSeen ? 'hooks' : s.source === 'registry' ? 'registry (chưa có hook)' : s.source}</span>
+        <span>dòng code</span><span>${s.linesAdded == null && s.linesRemoved == null ? '—' : `+${s.linesAdded ?? 0} / −${s.linesRemoved ?? 0}`}</span>
+        ${s.lastTurn ? `<span>turn trước</span><span>${stateLabel[s.lastTurn.kind] || s.lastTurn.kind.toUpperCase()} · ${fmt(s.lastTurn.durationMs)} · ${s.lastTurn.toolCount} tools</span>` : ''}
+      </div><div class="acts"><button class="btn" data-act="focus" data-v="${esc(s.sessionId)}" style="border-color:var(--busy)">${ico('i-jump')}Tới cửa sổ</button><button class="btn" data-act="openCwd" data-v="${esc(s.cwd)}">${ico('i-folder')}Thư mục</button><button class="btn" data-act="copy" data-v="${esc(s.sessionId)}">${ico('i-copy')}Session id</button><button class="btn" data-act="copy" data-v="claude --resume ${esc(s.sessionId)}">${ico('i-term')}Lệnh resume</button></div></div>
+    </div>`;
+  }
+
+  function renderLive(list) {
+    const now = Date.now();
+    let html = '';
+    if (!list.length) return html + '<div class="empty">Không có session Claude Code nào đang chạy.<br><small>Mở <code>claude</code> ở bất kỳ dự án nào, nó sẽ hiện ở đây.</small></div>';
+    const byProject = new Map();
+    for (const s of list) (byProject.get(s.cwd) || byProject.set(s.cwd, []).get(s.cwd)).push(s);
+    const projects = [...byProject.entries()].sort((a, b) => Math.min(...a[1].map(s => rank[s.state])) - Math.min(...b[1].map(s => rank[s.state])));
+    for (const [cwd, ss] of projects) {
+      const branch = (ss.find(x => x.branch) || {}).branch;
+      const cls = ss.some(s => s.state === 'needs_you') ? 'has-needs' : ss.some(s => s.state === 'busy') ? 'has-busy' : '';
+      html += `<section class="project ${cls}" style="--pc:${projColor(ss[0].project)}"><div class="ph"><span class="accent"></span><svg class="fi"><use href="#i-folder"/></svg><b data-cwd="${esc(cwd)}" title="${esc(cwd)} · click để mở">${esc(ss[0].project)}</b>${branch ? `<span class="branch" title="${esc(branch)}">${ico('i-branch')} ${esc(branch)}</span>` : ''}<span class="n">${ss.length} session</span></div>`;
+      for (const s of ss.sort((a, b) => rank[a.state] - rank[b.state])) html += sessionRow(s, now);
+      html += '</section>';
+    }
+    return html;
+  }
+
+  function renderHist() {
+    if (!history.length) return '<div class="empty">Chưa có turn nào hoàn thành kể từ khi app chạy.</div>';
+    let html = '<div class="note">Turn mờ = trả lời ngắn không dùng tool, không tính vào ước lượng.</div><section class="project">';
+    for (const t of [...history].reverse().slice(0, 80)) {
+      const p = t.cwd.split('/').pop();
+      html += `<div class="hist ${isTrivial(t) ? 'trivial' : ''}"><span class="k ${t.kind}"></span><div><div class="p">${esc(p)}</div><div class="s">${stateLabel[t.kind] || t.kind.toUpperCase()} · ${t.toolCount} tools</div></div><div class="d">${fmt(t.durationMs)}</div><div class="ago">${ago(t.endedAt)}</div></div>`;
+    }
+    return html + '</section>';
+  }
+
+  function pct(arr, p) { if (!arr.length) return 0; const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.ceil(p * s.length) - 1))]; }
+  function renderStats() {
+    const by = new Map();
+    for (const t of history) { if (t.kind === 'error' || t.durationMs < 3000 || isTrivial(t)) continue; (by.get(t.cwd) || by.set(t.cwd, []).get(t.cwd)).push(t.durationMs); }
+    if (!by.size) return '<div class="empty">Chưa có turn nào có dùng tool để thống kê.</div>';
+    const rows = [...by.entries()].map(([cwd, d]) => ({ p: cwd.split('/').pop(), n: d.length, p50: pct(d, .5), p90: pct(d, .9) })).sort((a, b) => b.n - a.n);
+    const max = Math.max(...rows.map(r => r.p90));
+    let html = '<div class="note">Mỗi dự án: thời gian một turn thường mất (đậm) và hiếm khi vượt (nhạt). Chỉ tính turn có dùng tool.</div><section class="project">';
+    for (const r of rows) html += `<div class="stat ${r.n < 3 ? 'few' : ''}"><div class="top"><b>${esc(r.p)}</b><span class="n">${r.n} turn${r.n < 3 ? ' · chưa đủ để ước lượng' : ''}</span><span class="vals">~${coarse(r.p50)} <span>· tối đa ~${coarse(r.p90)}</span></span></div><div class="bar"><div class="p90" style="width:${(r.p90 / max * 100).toFixed(1)}%"></div><div class="p50" style="width:${(r.p50 / max * 100).toFixed(1)}%"></div></div></div>`;
+    return html + '</section>';
+  }
+
+  function render() {
+    const list = visibleSessions();
+    renderHeader(list);
+    $('#list').classList.toggle('compact', !!cfg.compact);
+    $('#list').innerHTML = tab === 'live' ? renderLive(list) : tab === 'hist' ? renderHist() : renderStats();
+    fit();
+  }
+  let fitTimer;
+  function fit() { clearTimeout(fitTimer); fitTimer = setTimeout(() => watcher.action('fitHeight', $('header').offsetHeight + $('nav').offsetHeight + $('footer').offsetHeight + $('#list').offsetHeight + 16), 50); }
+  // The panel spends most of its life hidden; don't rebuild the DOM every second for nobody.
+  // (document.hidden can't tell us: a window that was never shown still reports "visible".)
+  let panelOpen = true; // until main says otherwise
+  function applyCfg(c) {
+    cfg = c;
+    const wasOpen = panelOpen;
+    panelOpen = c.panelOpen !== false;
+    if (panelOpen && !wasOpen) { watcher.action('history').then(h => { history = h; render(); }); }
+    $('#compact').classList.toggle('on', !!c.compact);
+    document.querySelectorAll('.pop .it[data-k]').forEach(it => it.querySelector('.sw').classList.toggle('on', !!c[it.dataset.k]));
+    if (document.activeElement !== $('#hideIdle')) $('#hideIdle').value = c.hideIdleMinutes;
+    $('#opacity').value = c.opacity;
+  }
+  const ACTION_FOR = { alwaysOnTop: 'pin', speech: 'speech', notifications: 'notifications', sound: 'sound', startExpanded: 'startExpanded' };
+  document.querySelectorAll('.pop .it[data-k]').forEach(it => it.onclick = () => watcher.action(ACTION_FOR[it.dataset.k], !cfg[it.dataset.k]));
+  $('#gear').onclick = (e) => { e.stopPropagation(); $('#pop').classList.toggle('show'); $('#gear').classList.toggle('on', $('#pop').classList.contains('show')); };
+  document.addEventListener('click', (e) => { if (!e.target.closest('#pop') && !e.target.closest('#gear')) { $('#pop').classList.remove('show'); $('#gear').classList.remove('on'); } });
+  $('#copyHook').onclick = () => { watcher.action('hookSnippet'); toast('Đã copy khối hooks'); };
+  $('#compact').onclick = () => watcher.action('compact', !cfg.compact).then(render);
+  $('#hide').onclick = () => watcher.action('hide');
+  $('#quit').onclick = () => watcher.action('quit');
+  $('#hideIdle').onchange = (e) => watcher.action('hideIdle', Number(e.target.value)).then(render);
+  $('#opacity').oninput = (e) => watcher.action('opacity', Number(e.target.value));
+  watcher.action('version').then(v => { $('#ver').textContent = 'JakWatcher v' + v; });
+  $('#hooks').onclick = () => { if ($('#hooks').classList.contains('off')) { watcher.action('hookSnippet'); toast('Đã copy khối hooks vào clipboard'); } };
+  $('#main').addEventListener('click', (e) => { const a = e.target.closest('[data-act=focus]'); if (a) { e.stopPropagation(); watcher.action('focus', a.dataset.v).then(err => toast(err || 'Đang chuyển tới cửa sổ')); } }, true);
+  document.querySelectorAll('nav button').forEach(b => b.onclick = async () => { tab = b.dataset.tab; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); if (tab !== 'live') history = await watcher.action('history'); render(); });
+  $('#list').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-act]'); if (a) { e.stopPropagation(); if (a.dataset.act === 'focus') return; watcher.action(a.dataset.act, a.dataset.v); toast(a.dataset.act === 'copy' ? 'Đã copy' : 'Đang mở thư mục'); return; }
+    const p = e.target.closest('b[data-cwd]'); if (p) { watcher.action('openCwd', p.dataset.cwd); return; }
+    const r = e.target.closest('.row[data-sid]'); if (r) { const id = r.dataset.sid; openRows.has(id) ? openRows.delete(id) : openRows.add(id); render(); }
+  });
+
+  watcher.onConfig(applyCfg);
+  watcher.onSnapshot((s) => { sessions = s; if (panelOpen) render(); });
+  watcher.ready().then(async (s) => { sessions = s; history = await watcher.action('history'); render(); });
+  setInterval(async () => { if (!panelOpen) return; if (tab !== 'live' || Date.now() % 10000 < 1000) history = await watcher.action('history'); render(); }, 1000);
+</script>
+</body>
+</html>

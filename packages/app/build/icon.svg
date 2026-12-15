@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b3550"/><stop offset=".55" stop-color="#151a28"/><stop offset="1" stop-color="#0b0e16"/></linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="55%"><stop offset="0" stop-color="#4f8cff" stop-opacity=".35"/><stop offset="1" stop-color="#4f8cff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="eye" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#b9d2ff"/><stop offset=".5" stop-color="#4f8cff"/><stop offset="1" stop-color="#1f4fc0"/></radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f8fc"/><stop offset="1" stop-color="#d4dae8"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#000" flood-opacity=".45"/></filter>
+  </defs>
+  <!-- squircle -->
+  <path d="M512 40 C 880 40 984 144 984 512 C 984 880 880 984 512 984 C 144 984 40 880 40 512 C 40 144 144 40 512 40 Z" fill="url(#bg)"/>
+  <path d="M512 40 C 880 40 984 144 984 512 C 984 880 880 984 512 984 C 144 984 40 880 40 512 C 40 144 144 40 512 40 Z" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="6"/>
+  <circle cx="512" cy="470" r="330" fill="url(#glow)"/>
+  <!-- owl -->
+  <g filter="url(#shadow)">
+    <path d="M232 400 L300 220 L400 330 H624 L724 220 L792 400 V640 A280 280 0 0 1 232 640 Z" fill="url(#body)"/>
+  </g>
+  <path d="M372 690 Q512 800 652 690 Q512 740 372 690 Z" fill="#c3cadb"/>
+  <!-- eyes -->
+  <circle cx="400" cy="520" r="112" fill="#0b0d11"/><circle cx="624" cy="520" r="112" fill="#0b0d11"/>
+  <circle cx="400" cy="520" r="76" fill="url(#eye)"/><circle cx="624" cy="520" r="76" fill="url(#eye)"/>
+  <circle cx="400" cy="520" r="34" fill="#0b0d11"/><circle cx="624" cy="520" r="34" fill="#0b0d11"/>
+  <circle cx="424" cy="494" r="18" fill="#fff"/><circle cx="648" cy="494" r="18" fill="#fff"/>
+  <circle cx="400" cy="520" r="90" fill="#4f8cff" opacity=".25" filter="url(#soft)"/><circle cx="624" cy="520" r="90" fill="#4f8cff" opacity=".25" filter="url(#soft)"/>
+  <!-- beak -->
+  <path d="M478 626 L512 690 L546 626 Z" fill="#ffc233"/>
+</svg>

@@ -1,0 +1,109 @@
+{
+  "name": "@jakwatcher/app",
+  "version": "0.1.0",
+  "description": "Floating always-on-top monitor for Claude Code sessions across projects",
+  "main": "dist/main.js",
+  "author": {
+    "name": "feng",
+    "email": "jarvis.phongtran@gmail.com"
+  },
+  "homepage": "https://github.com/mockingbitch",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "tsc -p tsconfig.json && electron .",
+    "dist": "tsc -p tsconfig.json && electron-builder",
+    "dist:linux": "tsc -p tsconfig.json && electron-builder --linux",
+    "dist:win": "tsc -p tsconfig.json && electron-builder --win",
+    "dist:mac": "tsc -p tsconfig.json && electron-builder --mac",
+    "dist:mac-zip": "tsc -p tsconfig.json && electron-builder --mac zip"
+  },
+  "dependencies": {
+    "@jakwatcher/core": "0.1.0"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "me.tabtab.jakwatcher",
+    "productName": "JakWatcher",
+    "files": [
+      "dist/**",
+      "renderer/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.png",
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "executableName": "JakWatcher"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "JakWatcher",
+      "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development;Utility",
+      "icon": "build/icons",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "jakwatcher-app"
+        }
+      },
+      "executableName": "jakwatcher"
+    },
+    "icon": "build/icon.png",
+    "electronVersion": "45.7.0"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "jakwatcher-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/core",
+    "packages/tui",
+    "packages/app"
+  ],
+  "scripts": {
+    "build": "npm run build -w @jakwatcher/core && npm run build -w @jakwatcher/tui && npm run build -w @jakwatcher/app",
+    "test": "npm test -w @jakwatcher/core",
+    "tui": "node packages/tui/dist/cli.js",
+    "app": "npm start -w @jakwatcher/app",
+    "dist": "npm run build && npm run dist -w @jakwatcher/app"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  },
+  "allowScripts": {
+    "electron@45.7.0": true
+  }
+}

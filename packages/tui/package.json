@@ -1,0 +1,7 @@
+{
+  "name": "@jakwatcher/tui",
+  "version": "0.1.0",
+  "bin": { "jakwatcher": "dist/cli.js" },
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "dependencies": { "@jakwatcher/core": "0.1.0" }
+}

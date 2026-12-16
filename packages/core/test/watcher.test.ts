@@ -26,7 +26,7 @@ function fixture() {
 
 const asst = (ts: number, content: unknown[]) => ({ type: 'assistant', timestamp: new Date(ts).toISOString(), isSidechain: false, message: { content } });
 
-test('registry busy->idle produces a done turn and ETA after 3 turns', () => {
+test('registry busy->idle produces a done turn', () => {
   const f = fixture();
   const w = new Watcher({ claudeDir: f.root, dataDir: f.dataDir, hookPort: null });
   const ended: string[] = [];
@@ -53,10 +53,6 @@ test('registry busy->idle produces a done turn and ETA after 3 turns', () => {
     assert.equal(s.lastTurn?.durationMs, 30_000);
   }
   assert.deepEqual(ended, ['done', 'done', 'done']);
-  t += 1000; f.reg('busy', t); w.tick(t);
-  s = w.snapshot()[0];
-  assert.equal(s.eta?.n, 3);
-  assert.equal(s.eta?.p50Ms, 30_000);
   w.stop();
 });
 

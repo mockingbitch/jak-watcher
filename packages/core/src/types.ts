@@ -1,5 +1,6 @@
 export type SessionState = 'starting' | 'busy' | 'needs_you' | 'idle' | 'error' | 'ended';
-export type TurnKind = 'done' | 'needs_you' | 'error';
+/** interrupted: the user stopped it (Esc), so there is nothing to tell them */
+export type TurnKind = 'done' | 'needs_you' | 'error' | 'interrupted';
 
 export interface TurnRecord {
   cwd: string;
@@ -9,12 +10,6 @@ export interface TurnRecord {
   durationMs: number;
   toolCount: number;
   kind: TurnKind;
-}
-
-export interface Eta {
-  p50Ms: number;
-  p90Ms: number;
-  n: number;
 }
 
 export interface SessionSnapshot {
@@ -35,10 +30,13 @@ export interface SessionSnapshot {
   turnToolCount: number;
   lastTurn?: { endedAt: number; durationMs: number; toolCount: number; kind: TurnKind };
   subagentsActive: number;
+  /** background shells, monitors... still running after the main agent stopped (they may wake it up again) */
+  backgroundTasks: number;
+  /** the state is a leftover of the last turn (question, API error) that Watcher.dismiss() can clear */
+  canDismiss: boolean;
   costUSD?: number;
   linesAdded?: number;
   linesRemoved?: number;
-  eta?: Eta;
   lastActivityAt: number;
   hooksSeen: boolean;
   source: 'hook' | 'registry' | 'transcript';
@@ -55,7 +53,7 @@ export interface WatcherOptions {
 
 export type HookEventName =
   | 'SessionStart' | 'SessionEnd' | 'UserPromptSubmit' | 'PreToolUse' | 'PostToolUse'
-  | 'Notification' | 'Stop' | 'SubagentStop' | 'PreCompact' | string;
+  | 'Notification' | 'Stop' | 'StopFailure' | 'Interrupt' | 'SubagentStop' | string;
 
 export interface HookPayload {
   session_id?: string;
@@ -63,6 +61,15 @@ export interface HookPayload {
   cwd?: string;
   hook_event_name?: HookEventName;
   tool_name?: string;
+  tool_use_id?: string;
+  /** present only when the event comes from inside a subagent */
+  agent_id?: string;
+  /** Stop: Claude's final text. StopFailure: the error text */
+  last_assistant_message?: string;
+  /** Stop: work still in flight. Ids are the same as agent ids and the ids in <task-notification> */
+  background_tasks?: Array<{ id?: string; type?: string; status?: string }>;
+  /** SessionStart: 'startup' | 'resume' | 'clear' | 'compact' */
+  source?: string;
   notification_type?: string;
   message?: string;
   stop_hook_active?: boolean;

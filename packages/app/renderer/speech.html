@@ -77,7 +77,7 @@
     el.style.setProperty('--ox', side === 'right' ? 'right' : 'left');
     el.innerHTML = `<div class="hd"><span class="ic"><svg><use href="#${ICON[m.kind] || 'i-info'}"/></svg></span><span class="ttl">${esc(m.title)}</span><span class="proj">${esc(m.project || '')}</span></div>
       <div class="bd">${esc(m.body || '')}</div>${m.sub ? `<div class="sub">${esc(m.sub)}</div>` : ''}
-      ${m.canFocus ? `<div class="acts"><button class="btn primary" data-act="focus">Tới cửa sổ</button><button class="btn" data-act="panel">Mở panel</button></div>` : ''}
+      ${m.canFocus ? `<div class="acts"><button class="btn primary" data-act="focus">Tới cửa sổ</button>${m.canDismiss ? '<button class="btn" data-act="dismiss">Đã xem</button>' : ''}<button class="btn" data-act="panel">Mở panel</button></div>` : ''}
       <span class="x">✕</span>${m.sticky ? '' : `<div class="bar"><i style="animation-duration:${ttl}ms"></i></div>`}`;
     if (!m.sticky) el.querySelector('.bar i').addEventListener('animationend', () => remove(el));
     el.querySelector('.x').addEventListener('click', (e) => { e.stopPropagation(); remove(el); });
@@ -85,6 +85,7 @@
       e.stopPropagation();
       // Close at once: waiting for the window manager made the button feel dead. On failure open the panel instead.
       if (b.dataset.act === 'focus') { remove(el); watcher.action('focus', m.sessionId).then(err => { if (err) watcher.action('speechClick', m); }); }
+      else if (b.dataset.act === 'dismiss') { watcher.action('dismiss', m.sessionId); remove(el); }
       else { watcher.action('speechClick', m); remove(el); }
     }));
     el.addEventListener('click', () => { remove(el); if (m.canFocus) watcher.action('focus', m.sessionId).then(err => { if (err) watcher.action('speechClick', m); }); else watcher.action('speechClick', m); });

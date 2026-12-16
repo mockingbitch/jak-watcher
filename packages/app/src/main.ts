@@ -112,7 +112,8 @@ function createBubble(): BrowserWindow {
   return b;
 }
 
-interface SpeechMsg { kind: 'done' | 'needs_you' | 'error' | 'info'; title: string; body?: string; sub?: string; project?: string; cwd?: string; sessionId?: string; ttl?: number; id?: string; sticky?: boolean; canFocus?: boolean }
+/** canFocus: a click jumps to the session's window. canDismiss: offer "seen" for a session left waiting by its last turn. */
+interface SpeechMsg { kind: 'done' | 'needs_you' | 'error' | 'info'; title: string; body?: string; sub?: string; project?: string; cwd?: string; sessionId?: string; ttl?: number; id?: string; sticky?: boolean; canFocus?: boolean; canDismiss?: boolean }
 
 function createSpeech(): BrowserWindow {
   const w = new BrowserWindow({
@@ -187,6 +188,11 @@ async function focusSession(s: SessionSnapshot): Promise<string> {
   const err = await focusSessionFallback(s);
   if (err && isGnome() && gnomeJump !== 'active') return err + '. Cài "Nhảy cửa sổ tức thì" trong Cài đặt để sửa';
   return err;
+}
+
+async function focusById(sessionId: unknown): Promise<string> {
+  const s = watcher.snapshot().find(x => x.sessionId === sessionId);
+  return s ? focusSession(s) : 'Session không còn';
 }
 
 function focusSessionFallback(s: SessionSnapshot): Promise<string> {
@@ -311,8 +317,11 @@ function sendSnapshot(s: SessionSnapshot[]): void {
   for (const x of s) {
     const prev = prevStates.get(x.sessionId);
     if (prev !== undefined && prev !== 'needs_you' && x.state === 'needs_you' && x.turnStartedAt) {
-      // permission prompt in the middle of a turn (turn-ended covers the end-of-turn case)
-      showSpeech({ kind: 'needs_you', title: 'Cần permission', body: x.name, sub: x.detail === 'permission' ? 'Claude đang chờ bạn cho phép một tool' : 'Claude đang hỏi bạn', project: x.project, cwd: x.cwd, sessionId: x.sessionId, canFocus: true });
+      // a permission prompt or a question dialog in the middle of a turn (turn-ended covers the end-of-turn case)
+      const permission = x.detail === 'permission';
+      const sub = permission ? 'Claude đang chờ bạn cho phép một tool' : 'Claude đang chờ bạn chọn câu trả lời';
+      showSpeech({ kind: 'needs_you', title: permission ? 'Cần permission' : 'Đang hỏi bạn', body: x.name, sub, project: x.project, cwd: x.cwd, sessionId: x.sessionId, canFocus: true });
+      notify(`◆ ${x.project}: cần bạn`, `${x.name} · ${sub}`, true, x.sessionId);
     }
     prevStates.set(x.sessionId, x.state);
   }
@@ -343,11 +352,21 @@ function updateTray(s: SessionSnapshot[]): void {
   tray.setToolTip(`JakWatcher — ${busy} busy${needs ? `, ${needs} need you` : ''}`);
 }
 
-function notify(title: string, body: string, urgent = false): void {
+const shownNotifications = new Set<Notification>();   // a collected Notification object loses its click handler
+
+/** System notification. A click jumps to the session's window, or opens the panel when there is none to jump to. */
+function notify(title: string, body: string, urgent = false, sessionId?: string): void {
   if (!cfg.data.notifications) return;
   if (Notification.isSupported()) {
     const n = new Notification({ title, body, silent: !cfg.data.sound, urgency: urgent ? 'critical' : 'normal' });
-    n.on('click', () => showPanel());
+    n.on('click', () => {
+      shownNotifications.delete(n);
+      if (!sessionId) { showPanel(); return; }
+      void focusById(sessionId).then(err => { if (err) showPanel(); });
+    });
+    n.on('close', () => shownNotifications.delete(n));
+    shownNotifications.add(n);
+    if (shownNotifications.size > 50) shownNotifications.delete(shownNotifications.values().next().value!);
     n.show();
   } else if (process.platform === 'linux') {
     execFile('notify-send', ['-a', 'JakWatcher', ...(urgent ? ['-u', 'critical'] : []), title, body], () => {});
@@ -378,18 +397,22 @@ function onUpdateState(s: UpdateState): void {
 
 function onTurnEnded(e: TurnEndedEvent): void {
   const { session, turn } = e;
+  if (turn.kind === 'interrupted') return; // the user stopped it themselves
   if (turn.durationMs < 2000 && turn.toolCount === 0) return; // trivial reply, not worth a notification
   const dur = formatDuration(turn.durationMs);
   const base = { project: session.project, cwd: session.cwd, sessionId: session.sessionId, body: session.name, canFocus: true };
+  const sid = session.sessionId;
   if (turn.kind === 'done') {
-    showSpeech({ ...base, kind: 'done', title: 'Xong rồi', sub: `${dur} · ${turn.toolCount} tools` });
-    notify(`✓ ${session.project}: xong`, `${session.name} · ${dur} · ${turn.toolCount} tools`);
+    const bg = session.backgroundTasks;   // e.g. a build Claude will report on later: do not call it finished
+    const tail = `${dur} · ${turn.toolCount} tools`;
+    showSpeech({ ...base, kind: bg ? 'info' : 'done', title: bg ? `Còn ${bg} việc nền` : 'Xong rồi', sub: tail });
+    notify(bg ? `… ${session.project}: còn ${bg} việc nền` : `✓ ${session.project}: xong`, `${session.name} · ${tail}`, false, sid);
   } else if (turn.kind === 'needs_you') {
-    showSpeech({ ...base, kind: 'needs_you', title: session.detail === 'permission' ? 'Cần permission' : 'Đang hỏi bạn', sub: `sau ${dur} · ${turn.toolCount} tools` });
-    notify(`◆ ${session.project}: cần bạn`, `${session.name} · ${session.detail} · ${dur}`, true);
+    showSpeech({ ...base, canDismiss: true, kind: 'needs_you', title: session.detail === 'permission' ? 'Cần permission' : 'Đang hỏi bạn', sub: `sau ${dur} · ${turn.toolCount} tools` });
+    notify(`◆ ${session.project}: cần bạn`, `${session.name} · ${session.detail} · ${dur}`, true, sid);
   } else {
-    showSpeech({ ...base, kind: 'error', title: 'Lỗi API', sub: `sau ${dur}` });
-    notify(`✖ ${session.project}: lỗi`, `${session.name} · ${dur}`, true);
+    showSpeech({ ...base, canDismiss: true, kind: 'error', title: 'Lỗi API', sub: `sau ${dur}` });
+    notify(`✖ ${session.project}: lỗi`, `${session.name} · ${dur}`, true, sid);
   }
 }
 
@@ -536,11 +559,8 @@ ipcMain.handle('action', async (_e, name: string, payload: any) => {
     case 'speechFit': if (speech && typeof payload === 'number') placeSpeech(Math.max(60, Math.min(400, payload))); break;
     case 'speechEmpty': speech?.hide(); break;
     case 'speechClick': showPanel(); break;
-    case 'focus': {
-      const sess = watcher.snapshot().find(x => x.sessionId === payload);
-      if (!sess) return 'Session không còn';
-      return await focusSession(sess);
-    }
+    case 'focus': return focusById(payload);
+    case 'dismiss': return watcher.dismiss(String(payload));
     case 'hover': hoverSpeech(!!payload); break;
     case 'startExpanded': cfg.set('startExpanded', !!payload); tray?.setContextMenu(buildTrayMenu()); break;
     case 'speech': cfg.set('speech', !!payload); tray?.setContextMenu(buildTrayMenu()); break;
@@ -566,7 +586,7 @@ ipcMain.handle('action', async (_e, name: string, payload: any) => {
         const h = Math.max(120, Math.min(maxH, Math.round(payload)));
         if (Math.abs(h - b.height) > 4) win.setSize(b.width, h, false);
       }
-      break;
+      return;
     }
   }
   sendConfig();
@@ -606,16 +626,15 @@ app.whenReady().then(async () => {
         const fs = require('node:fs');
         const snap = async (suffix: string) => { await new Promise(r => setTimeout(r, 500)); const i = await win!.webContents.capturePage(); fs.writeFileSync(shot.replace(/\.png$/, suffix + '.png'), i.toPNG()); };
         const img = await win.webContents.capturePage(); fs.writeFileSync(shot, img.toPNG());
-        await win.webContents.executeJavaScript(`document.querySelector('.row')?.click()`); await snap('-detail');
-        await win.webContents.executeJavaScript(`document.querySelector('.row')?.click(); document.querySelector('#compact').click()`); await snap('-compact');
+        await win.webContents.executeJavaScript(`document.querySelector('.row .more')?.click()`); await snap('-detail');
+        await win.webContents.executeJavaScript(`document.querySelector('.row .more')?.click(); document.querySelector('#compact').click()`); await snap('-compact');
         await win.webContents.executeJavaScript(`document.querySelector('#compact').click(); document.querySelector('nav button[data-tab=hist]').click()`); await snap('-hist');
-        await win.webContents.executeJavaScript(`document.querySelector('nav button[data-tab=stats]').click()`); await snap('-stats');
         await win.webContents.executeJavaScript(`document.querySelector('nav button[data-tab=live]').click()`);
         await win.webContents.executeJavaScript(`document.querySelector('#gear').click()`); await snap('-settings');
         await win.webContents.executeJavaScript(`document.querySelector('#gear').click()`);
         if (bubble) { const bi = await bubble.webContents.capturePage(); require('node:fs').writeFileSync(shot.replace(/\.png$/, '-bubble.png'), bi.toPNG()); }
         showSpeech({ kind: 'done', title: 'Xong rồi', body: 'Endpoint BuySellVouchers qua Nexus', sub: '4m12s · 23 tools', project: 'pricing-engine' });
-        showSpeech({ kind: 'needs_you', title: 'Cần permission', body: 'Landing page BYD VIG Đà Lạt', sub: 'Claude đang chờ bạn cho phép một tool', project: 'byd-vig-dalat', canFocus: true, sessionId: 'demo' });
+        showSpeech({ kind: 'needs_you', title: 'Cần permission', body: 'Landing page BYD VIG Đà Lạt', sub: 'Claude đang chờ bạn cho phép một tool', project: 'byd-vig-dalat', canFocus: true, canDismiss: true, sessionId: 'demo' });
         await new Promise(r => setTimeout(r, 900));
         if (speech) { const si = await speech.webContents.capturePage(); require('node:fs').writeFileSync(shot.replace(/\.png$/, '-speech.png'), si.toPNG()); }
       }

@@ -122,8 +122,7 @@ export class Updater {
       const expected = sums.get(this.asset.name);
       if (!expected) throw new Error(`SHA256SUMS.txt không có dòng cho ${this.asset.name}`);
 
-      const dir = this.state.kind === 'mac' ? app.getPath('downloads') : path.join(app.getPath('temp'), 'jakwatcher-update');
-      fs.mkdirSync(dir, { recursive: true });
+      const dir = this.state.kind === 'mac' ? app.getPath('downloads') : privateTempDir();
       const file = path.join(dir, this.asset.name);
       this.set({ status: 'downloading', progress: 0, message: undefined });
       const actual = await download(this.asset.browser_download_url, file, this.asset.size, p => this.set({ progress: p }));
@@ -194,6 +193,23 @@ export class Updater {
   }
 }
 
+const TEMP_PREFIX = 'jakwatcher-update-';
+
+/**
+ * A fresh folder that only this user can write to. With a fixed name in the shared /tmp, another user of the machine
+ * could create it first and swap the package between the checksum test and the install, which runs as root.
+ * Readable by others on purpose: apt reads the .deb as its own unprivileged user.
+ */
+function privateTempDir(): string {
+  const tmp = app.getPath('temp');
+  for (const f of fs.readdirSync(tmp).filter(f => f.startsWith(TEMP_PREFIX))) {
+    try { fs.rmSync(path.join(tmp, f), { recursive: true, force: true }); } catch { /* another user's, or still in use */ }
+  }
+  const dir = fs.mkdtempSync(path.join(tmp, TEMP_PREFIX));
+  fs.chmodSync(dir, 0o755);
+  return dir;
+}
+
 function trustedUrl(u: string): boolean {
   return u.startsWith(TRUSTED_DOWNLOAD) || (API !== DEFAULT_API && /^https?:\/\//.test(u));
 }
@@ -214,7 +230,7 @@ async function download(url: string, file: string, expectedSize: number, onProgr
   if (!res.ok || !res.body) { clearTimeout(idle); throw new Error(`tải về lỗi ${res.status}`); }
   const total = Number(res.headers.get('content-length')) || expectedSize || 0;
   const hash = crypto.createHash('sha256');
-  const out = fs.createWriteStream(file);
+  const out = fs.createWriteStream(file, { mode: 0o644 });
   const reader = res.body.getReader();
   let got = 0, lastReport = 0;
   try {

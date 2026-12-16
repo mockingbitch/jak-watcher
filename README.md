@@ -1,6 +1,6 @@
 # JakWatcher
 
-Mini-app (Linux, Windows, macOS) theo dõi realtime mọi session **Claude Code** đang chạy trên máy, nhóm theo dự án: trạng thái busy / cần bạn / xong / lỗi, thời gian turn hiện tại, tool đang chạy, ETA thống kê, cost. Gồm một bubble nổi always-on-top, panel chi tiết, icon tray và thông báo. Có cả bản TUI chạy trong terminal.
+Mini-app (Linux, Windows, macOS) theo dõi realtime mọi session **Claude Code** đang chạy trên máy, nhóm theo dự án: trạng thái busy / cần bạn / xong / lỗi, thời gian turn hiện tại, tool đang chạy, cost. Gồm một bubble nổi always-on-top, panel chi tiết, icon tray và thông báo. Có cả bản TUI chạy trong terminal.
 
 Chỉ đọc metadata cục bộ (`~/.claude/sessions`, `~/.claude/projects/*.jsonl`) và không hiển thị nội dung hội thoại. Kết nối ra ngoài duy nhất là việc kiểm tra bản mới trên GitHub Releases (xem [Cập nhật](#cập-nhật)); tắt được trong cài đặt.
 
@@ -89,7 +89,7 @@ Gỡ cài đặt: xoá `JakWatcher.app` khỏi Applications. Dữ liệu nằm �
 
 ## Bật hooks (khuyến nghị)
 
-App chạy được không cần hooks, dựa trên registry và transcript của Claude Code. Bật hooks giúp nhận biết chính xác hơn khi nào một turn **xong** và khi nào Claude **cần permission**.
+App chạy được không cần hooks, dựa trên registry và transcript của Claude Code. Bật hooks giúp nhận biết ngay và chính xác hơn khi nào một turn **xong**, kết thúc bằng **câu hỏi**, còn **việc chạy nền**, và khi nào Claude **cần permission**.
 
 1. Lấy đoạn cấu hình: menu tray → **Copy hook snippet**, hoặc click `hooks: off · copy snippet` ở footer panel. Chạy từ mã nguồn thì dùng `node packages/tui/dist/cli.js --hook-snippet`.
 2. Dán khối `hooks` vào file settings của Claude Code. Nếu file đã có khoá `hooks` thì gộp vào, đừng ghi đè:
@@ -99,6 +99,10 @@ App chạy được không cần hooks, dựa trên registry và transcript củ
 
 App **không** tự sửa settings của bạn. Hook gửi `POST http://127.0.0.1:48763/hook` và luôn `exit 0`, nên không bao giờ chặn Claude, kể cả khi app đang tắt. Đổi port bằng `hookPort` trong config (hoặc `--port` với TUI), rồi copy lại snippet.
 
+**Nâng cấp từ v0.2.0:** snippet có thêm hai sự kiện `StopFailure` (lượt dừng vì lỗi API) và `Interrupt` (bạn bấm Esc, cần Claude Code 2.1.335 trở lên). Nên copy và dán lại. Chưa dán lại thì app vẫn nhận ra hai trường hợp này qua transcript và registry, chậm hơn vài giây.
+
+Hook `Stop` gửi kèm câu trả lời cuối của Claude. App chỉ xem câu đó có kết thúc bằng dấu hỏi hay không, rồi bỏ đi: không lưu, không hiển thị. Cổng hook chỉ nghe trên `127.0.0.1` và từ chối mọi request đến từ trang web.
+
 **Windows:** snippet copy từ app chạy trên Windows dùng `curl.exe ... -o NUL ...; exit 0`. Claude Code chạy hook bằng Git Bash, hoặc PowerShell nếu máy không có Git Bash. Lệnh được viết để chạy được ở cả hai, nhưng mới được kiểm tra trên bash, nên khuyến nghị dùng Git Bash. `curl.exe` có sẵn từ Windows 10 1803.
 
 ## Bubble + panel
@@ -106,10 +110,11 @@ App **không** tự sửa settings của bạn. Hook gửi `POST http://127.0.0.
 Khi bật app chỉ có một **bubble cú đêm** luôn nổi trên mọi cửa sổ, mặc định ở mép phải màn hình. Hai mắt cú là đèn trạng thái: xanh dương busy, vàng cần bạn, đỏ lỗi, xanh lá khi vừa xong; nhắm mắt khi mọi session rảnh, chớp mắt mỗi 5–9s khi thức. Viền bubble "thở" chậm khi có session busy hoặc đang chờ bạn. Badge góc phải là số session busy (hoặc số cần bạn). Tray icon và logo panel dùng cùng hình cú.
 - Màu theo trạng thái tổng: xanh dương + số = đang có N session busy, vàng + badge = có session cần bạn, đỏ = lỗi, xanh lá nháy = vừa xong, xám = tất cả rảnh.
 - **Click** bubble: mở/đóng panel đầy đủ ngay cạnh bubble (tự chọn bên trái/phải theo vị trí). **Kéo** bubble để di chuyển, vị trí được nhớ. **Chuột phải**: menu.
-- Trong panel: danh sách session theo dự án, elapsed, tool đang chạy, ETA, cost; các nút ghim 📌, gọn ☰, thu gọn ⤡, thoát ✕; footer có 🔔 thông báo, 🔊 âm thanh, lọc idle, độ mờ, copy hook snippet.
-- **Hộp thoại comic**: khi một turn xong / Claude cần permission / lỗi, một bong bóng thoại có đuôi chỉ vào bubble hiện ra cạnh nó (xếp tối đa 3 tin, tự tắt sau 7–20s, rê chuột để giữ, click để mở panel). Tắt/bật ở tray → *Hộp thoại cạnh bubble* (`speech` trong config). Thông báo hệ thống là tùy chọn riêng.
+- Trong panel: danh sách session theo dự án, elapsed, tool đang chạy, việc nền, cost; các nút ghim 📌, gọn ☰, thu gọn ⤡, thoát ✕; footer có 🔔 thông báo, 🔊 âm thanh, lọc idle, độ mờ, copy hook snippet.
+- **Hộp thoại comic**: khi một turn xong / Claude cần permission / lỗi, một bong bóng thoại có đuôi chỉ vào bubble hiện ra cạnh nó (xếp tối đa 3 tin, tự tắt sau 7–20s, rê chuột để giữ, click để tới cửa sổ). Tắt/bật ở tray → *Hộp thoại cạnh bubble* (`speech` trong config). Thông báo hệ thống là tùy chọn riêng.
 - **Rê chuột** lên bubble: hộp thoại liệt kê nhanh các session đang chạy (không cần mở panel).
-- **Tới cửa sổ**: trong hộp thoại và ngăn chi tiết session có nút nhảy thẳng tới cửa sổ của session đó. Session VS Code/Cursor: gọi `code <cwd>` nên editor tự đưa cửa sổ đúng thư mục lên trước (chạy được cả trên Wayland). Session CLI: tìm cửa sổ terminal có tiêu đề chứa tên dự án qua `wmctrl`/`xdotool` (Linux, chỉ X11), AppleScript (macOS) hoặc PowerShell (Windows; Windows có thể chỉ nháy nút trên taskbar thay vì đưa cửa sổ lên trước); nếu không tìm thấy, app báo và bạn có thể copy lệnh `claude --resume`.
+- **Đã xem**: session ở trạng thái *cần bạn* hoặc *lỗi* vì lượt trước kết thúc như vậy có nút **Đã xem** (trong panel và hộp thoại) để đưa về `idle` mà không phải trả lời. Khi Claude đang thật sự chờ (bảng câu hỏi, xin quyền) thì không có nút này.
+- **Tới cửa sổ**: bấm vào một dòng session trong panel, vào hộp thoại, hoặc vào thông báo hệ thống là nhảy thẳng tới cửa sổ của session đó. Mũi tên ở cuối dòng mở ngăn chi tiết. Session VS Code/Cursor: gọi `code <cwd>` nên editor tự đưa cửa sổ đúng thư mục lên trước (chạy được cả trên Wayland). Session CLI: tìm cửa sổ terminal có tiêu đề chứa tên dự án qua `wmctrl`/`xdotool` (Linux, chỉ X11), AppleScript (macOS) hoặc PowerShell (Windows; Windows có thể chỉ nháy nút trên taskbar thay vì đưa cửa sổ lên trước); nếu không tìm thấy, app báo và bạn có thể copy lệnh `claude --resume`.
 - **Tới cửa sổ trên GNOME (Ubuntu)**: Wayland không cho một app đưa cửa sổ của app khác lên trước. GNOME chỉ hiện thông báo *"… is ready"* để bạn tự bấm. Bấm **Cài** ở mục *Nhảy cửa sổ tức thì (GNOME)* trong Cài đặt: JakWatcher cài một extension nhỏ (`jakwatcher@tabtab.me`) để GNOME Shell đưa đúng cửa sổ lên ngay, cả VS Code lẫn terminal. Cần đăng xuất rồi đăng nhập lại một lần. Extension chỉ làm một việc là đưa cửa sổ lên trước; nó tìm cửa sổ theo process của session và tên thư mục, không gửi dữ liệu gì ra ngoài. Gỡ bằng ứng dụng *Extensions*, hoặc `gnome-extensions uninstall jakwatcher@tabtab.me`.
 - **Cài đặt** gom trong nút bánh răng: ghim panel, hộp thoại, thông báo, âm thanh, mở panel khi khởi động, chạy khi khởi động máy, chạy với quyền admin (chỉ Windows), ẩn session rảnh, độ mờ, copy hook snippet.
 - Panel nhớ vị trí tương đối so với bubble sau khi bạn kéo nó.
@@ -176,13 +181,17 @@ Bấm **Kiểm tra cập nhật** để kiểm tra ngay. Tắt việc tự kiể
 | State | Nghĩa |
 |---|---|
 | `busy` | Claude đang chạy (thinking / tool: X / responding) |
-| `cần bạn` / `permission` | Claude dừng để hỏi hoặc xin quyền. **Không phải xong.** |
+| `cần bạn` / `permission` | Claude đang mở bảng câu hỏi, đang xin quyền, hoặc đã dừng với câu cuối là một câu hỏi. **Không phải xong.** |
 | `done` (flash xanh 8s) | Turn vừa kết thúc bình thường; sau đó về `idle` |
 | `error` | Turn kết thúc bằng API error |
-| `idle` | Đang chờ prompt |
+| `idle` | Đang chờ prompt. Nhãn *N việc nền*: lượt đã hết nhưng lệnh chạy nền, monitor... của nó vẫn chạy |
 | `ended` | Process đã thoát (giữ 60s rồi ẩn) |
 
-ETA = p50 (và p90) của các turn đã hoàn thành trong cùng dự án, **chỉ tính turn có gọi tool hoặc dài hơn 60s** (trả lời chat ngắn bị loại vì không nói lên gì về thời gian làm việc thật); dưới 3 mẫu hiện "chưa đủ lịch sử". Không có progress bar % vì vòng lặp agent không có tổng số bước.
+Bấm Esc giữa lượt thì session về `idle` ngay và không báo gì; Lịch sử ghi là *DỪNG*.
+
+Lệnh chạy nền (build, dev server...) không giữ session ở `busy`, vì app không biết lệnh nào sẽ kết thúc. Thay vào đó thông báo hết lượt ghi *Còn N việc nền* thay cho *Xong rồi*. Agent chạy nền thì có giữ: session vẫn `busy` tới khi agent cuối cùng xong.
+
+Không có progress bar % hay ước lượng thời gian còn lại, vì vòng lặp agent không có tổng số bước.
 
 ## Dữ liệu
 
@@ -191,6 +200,8 @@ ETA = p50 (và p90) của các turn đã hoàn thành trong cùng dự án, **ch
 - Linux: `~/.config/jakwatcher/`
 - macOS: `~/Library/Application Support/jakwatcher/`
 - Windows: `%APPDATA%\jakwatcher\`
+
+Từ v0.3.0, lần mở đầu tiên app xoá khỏi `history.json` các lượt bị ghi lặp bởi v0.1.0; bản gốc được giữ ở `history.before-v0.3.0.json` cùng thư mục.
 
 Gỡ cài đặt không xoá thư mục này, cũng không xoá mục [chạy khi khởi động máy](#chạy-khi-khởi-động-máy). Xoá tay nếu muốn dọn sạch.
 
@@ -226,6 +237,6 @@ npm run app
 
 ## Cấu trúc
 
-- `packages/core` — collector không phụ thuộc UI: registry, transcript tailer, hook server, state machine, history, ETA
+- `packages/core` — collector không phụ thuộc UI: registry, transcript tailer, hook server, state machine, history
 - `packages/tui` — CLI/TUI
 - `packages/app` — Electron widget (bubble, panel, hộp thoại, tray); icon nguồn ở `packages/app/build/icon.svg`

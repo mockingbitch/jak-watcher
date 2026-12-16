@@ -5,7 +5,7 @@ export * from './registry';
 export * from './transcript';
 export * from './hooks';
 export * from './history';
-export * from './eta';
+export * from './format';
 export * from './watcher';
 export * from './update';
 export * from './autostart';

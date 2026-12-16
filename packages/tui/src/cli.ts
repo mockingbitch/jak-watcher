@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Watcher, hookSettingsSnippet, formatDuration, formatEta, DEFAULT_HOOK_PORT } from '@jakwatcher/core';
+import { Watcher, hookSettingsSnippet, formatDuration, DEFAULT_HOOK_PORT } from '@jakwatcher/core';
 import type { SessionSnapshot } from '@jakwatcher/core';
 
 const args = process.argv.slice(2);
@@ -30,7 +30,7 @@ const stateStyle: Record<string, [string, string]> = {
 };
 
 function stateLabel(s: SessionSnapshot, now: number): string {
-  if (s.state === 'idle' && s.lastTurn && now - s.lastTurn.endedAt < 10_000) return 'DONE';
+  if (s.state === 'idle' && s.lastTurn?.kind === 'done' && now - s.lastTurn.endedAt < 10_000) return 'DONE';
   return s.state.replace('_', ' ');
 }
 
@@ -61,15 +61,15 @@ function render(sessions: SessionSnapshot[], hooksActive: boolean): string {
       const lblColor = label === 'DONE' ? C.green : color;
       const elapsed = s.turnStartedAt ? formatDuration(now - s.turnStartedAt) : s.lastTurn ? `${C.dim}last ${formatDuration(s.lastTurn.durationMs)}${C.reset}` : '';
       const detail = s.state === 'busy' || s.state === 'needs_you' ? s.detail : s.state === 'error' ? s.detail : '';
-      const eta = s.state === 'busy' ? `ETA ${formatEta(s.eta, s.turnStartedAt ? now - s.turnStartedAt : undefined)}` : '';
       const extras = [
         s.turnToolCount ? `${s.turnToolCount} tools` : '',
         s.subagentsActive ? `${C.magenta}${s.subagentsActive} subagent${C.reset}` : '',
+        s.backgroundTasks ? `${C.magenta}${s.backgroundTasks} background${C.reset}` : '',
         s.costUSD !== undefined ? `$${s.costUSD.toFixed(2)}` : '',
         `${C.dim}${s.entrypoint}${C.reset}`,
       ].filter(Boolean).join('  ');
       const name = truncate(s.name, Math.max(16, Math.min(40, cols - 70)));
-      lines.push(`  ${color}${dot}${C.reset} ${lblColor}${label.padEnd(9)}${C.reset} ${name.padEnd(Math.max(16, Math.min(40, cols - 70)))} ${elapsed.padEnd(9)} ${detail.padEnd(16)} ${eta}  ${extras}`);
+      lines.push(`  ${color}${dot}${C.reset} ${lblColor}${label.padEnd(9)}${C.reset} ${name.padEnd(Math.max(16, Math.min(40, cols - 70)))} ${elapsed.padEnd(9)} ${detail.padEnd(16)}  ${extras}`);
     }
     lines.push('');
   }

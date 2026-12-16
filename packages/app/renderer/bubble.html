@@ -67,7 +67,7 @@
     const busy = live.filter(s => s.state === 'busy').length;
     const needs = live.filter(s => s.state === 'needs_you').length;
     const err = live.filter(s => s.state === 'error').length;
-    const doneFlash = live.some(s => s.state === 'idle' && s.lastTurn && s.lastTurn.kind === 'done' && now - s.lastTurn.endedAt < 3000);
+    const doneFlash = live.some(s => s.state === 'idle' && !s.backgroundTasks && s.lastTurn && s.lastTurn.kind === 'done' && now - s.lastTurn.endedAt < 3000);
     const st = needs ? 'needs_you' : err ? 'error' : busy ? 'busy' : doneFlash ? 'done' : 'idle';
     const w = $('w');
     const wasBlinking = w.classList.contains('blink');

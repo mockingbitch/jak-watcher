@@ -91,7 +91,7 @@ App có chế độ smoke test: tự mở bubble, panel và hộp thoại, chụ
 ```bash
 export XDG_CONFIG_HOME=$(mktemp -d)
 SMOKE_SHOT=/tmp/jw-smoke.png ./release/linux-unpacked/jakwatcher --smoke
-ls /tmp/jw-smoke*.png    # phải có 8 ảnh: bubble, panel, compact, detail, hist, stats, settings, speech
+ls /tmp/jw-smoke*.png    # phải có 7 ảnh: bubble, panel, compact, detail, hist, settings, speech
 ```
 
 Trên Wayland app tự khởi động lại qua XWayland, nên lệnh trả về ngay. Đợi khoảng 15–20 giây rồi mới xem ảnh.
@@ -99,7 +99,7 @@ Trên Wayland app tự khởi động lại qua XWayland, nên lệnh trả về
 Checklist:
 
 - [ ] `npm test` pass.
-- [ ] Smoke test bản `linux-unpacked` ra đủ 8 ảnh, xem bằng mắt không vỡ giao diện.
+- [ ] Smoke test bản `linux-unpacked` ra đủ 7 ảnh, xem bằng mắt không vỡ giao diện.
 - [ ] AppImage chạy được: `./JakWatcher-*.AppImage --smoke` với `SMOKE_SHOT` như trên.
 - [ ] `.deb`: `apt-get -s install ./JakWatcher-*-linux-amd64.deb` không báo thiếu phụ thuộc. Nếu cài thật, mở từ menu ứng dụng phải chạy `/opt/JakWatcher/jakwatcher`.
 - [ ] Gói Windows có đủ nội dung (xem bên dưới).

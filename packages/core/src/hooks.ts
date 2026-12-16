@@ -3,16 +3,20 @@ import { EventEmitter } from 'node:events';
 import type { HookPayload } from './types';
 
 export const DEFAULT_HOOK_PORT = 48763;
-const HOOK_EVENTS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Notification', 'Stop', 'SubagentStop'];
+const HOOK_EVENTS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Notification', 'Stop', 'StopFailure', 'Interrupt', 'SubagentStop'];
 
 /** Local-only HTTP receiver for Claude Code hook payloads. Emits 'hook' with the parsed JSON. */
 export class HookServer extends EventEmitter {
   private server?: http.Server;
   constructor(public readonly port: number = DEFAULT_HOOK_PORT) { super(); }
 
-  start(): Promise<void> {
+  /** Resolves true when listening, false when the port could not be opened (another JakWatcher has it). */
+  start(): Promise<boolean> {
     return new Promise((resolve) => {
       const srv = http.createServer((req, res) => {
+        // Hooks come from curl, which sends no Origin. A browser always sends one with a POST: a web page must not
+        // be able to make up sessions.
+        if (req.headers.origin !== undefined) { res.writeHead(403); res.end(); return; }
         if (req.method === 'GET' && req.url === '/health') { res.writeHead(200); res.end('ok'); return; }
         if (req.method !== 'POST' || !req.url?.startsWith('/hook')) { res.writeHead(404); res.end(); return; }
         let body = '';
@@ -27,8 +31,8 @@ export class HookServer extends EventEmitter {
           } catch { /* ignore */ }
         });
       });
-      srv.on('error', (e) => { this.emit('error', e); resolve(); });
-      srv.listen(this.port, '127.0.0.1', () => resolve());
+      srv.on('error', (e) => { this.emit('error', e); resolve(false); });
+      srv.listen(this.port, '127.0.0.1', () => resolve(true));
       this.server = srv;
     });
   }

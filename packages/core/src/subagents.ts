@@ -34,9 +34,10 @@ export class SubagentTracker {
    * Agents running now. Re-reads the directory at most every 2 s (meta files are only re-parsed when they change).
    * @param processStartedAt start of the Claude Code process that owns the session (older agents are orphans)
    * @param doneAt task-id -> time of the latest <task-notification> seen for it in the main transcript
+   * @param force read the directory even if it was read less than 2 s ago
    */
-  poll(now: number, processStartedAt: number | undefined, doneAt: ReadonlyMap<string, number>): SubagentInfo[] {
-    if (now - this.lastPoll < POLL_EVERY_MS) return this.running;
+  poll(now: number, processStartedAt: number | undefined, doneAt: ReadonlyMap<string, number>, force = false): SubagentInfo[] {
+    if (!force && now - this.lastPoll < POLL_EVERY_MS) return this.running;
     this.lastPoll = now;
     let names: string[];
     try { names = fs.readdirSync(this.dir); } catch { this.running = []; return this.running; }

@@ -3,16 +3,24 @@ import fs from 'node:fs';
 /** Metadata-only events parsed from a transcript line. No message text is retained. */
 export type TranscriptEvent =
   | { kind: 'user_prompt'; ts: number; sidechain: boolean; agentId?: string }
-  | { kind: 'tool_result'; ts: number; sidechain: boolean; agentId?: string }
+  | { kind: 'tool_result'; ts: number; sidechain: boolean; agentId?: string; ids: string[] }
+  /** the user pressed Esc (or the process was shut down) in the middle of a turn */
+  | { kind: 'interrupted'; ts: number; sidechain: boolean; agentId?: string }
   | {
       kind: 'assistant'; ts: number; sidechain: boolean; agentId?: string;
       tools: string[]; thinking: boolean; hasText: boolean; endsWithQuestion: boolean;
-      askedQuestion: boolean; apiError: boolean; stopReason?: string; branch?: string;
+      /** tool_use ids of AskUserQuestion calls: open until their tool_result */
+      questionIds: string[]; apiError: boolean; stopReason?: string; branch?: string;
     }
   /** background task(s) reported over (completed, failed, stopped, killed) through a <task-notification> */
   | { kind: 'task_done'; ts: number; ids: string[] }
   | { kind: 'cost'; costUSD?: number; apiDurationMs?: number; toolDurationMs?: number; linesAdded?: number; linesRemoved?: number }
   | { kind: 'other' };
+
+/** Does this text leave the user with a question? Closing markdown, quotes and brackets after the "?" do not count. */
+export function endsWithQuestion(text: string): boolean {
+  return /[?？][\s*_`~"'”’»)\]]*$/.test(text);
+}
 
 export function parseLine(line: string): TranscriptEvent | null {
   const s = line.trim();
@@ -37,10 +45,13 @@ export function parseLine(line: string): TranscriptEvent | null {
   if (d.type === 'user') {
     const content = d.message?.content;
     if (Array.isArray(content) && content.some((c: any) => c?.type === 'tool_result')) {
-      return { kind: 'tool_result', ts, sidechain, agentId };
+      const ids = content.filter((c: any) => c?.type === 'tool_result' && typeof c.tool_use_id === 'string').map((c: any) => c.tool_use_id as string);
+      return { kind: 'tool_result', ts, sidechain, agentId, ids };
     }
     // Attachments / hook outputs are not prompts.
     if (d.attachment || d.isMeta) return { kind: 'other' };
+    const first = typeof content === 'string' ? content : Array.isArray(content) ? content.find((c: any) => c?.type === 'text')?.text : undefined;
+    if (typeof first === 'string' && first.startsWith('[Request interrupted by user')) return { kind: 'interrupted', ts, sidechain, agentId };
     return { kind: 'user_prompt', ts, sidechain, agentId };
   }
   if (d.type === 'assistant') {
@@ -54,8 +65,8 @@ export function parseLine(line: string): TranscriptEvent | null {
       kind: 'assistant', ts, sidechain, agentId, tools,
       thinking: items.some(c => c?.type === 'thinking'),
       hasText: texts.length > 0,
-      endsWithQuestion: /[?？]\s*$/.test(lastText),
-      askedQuestion: tools.includes('AskUserQuestion'),
+      endsWithQuestion: endsWithQuestion(lastText),
+      questionIds: items.filter(c => c?.type === 'tool_use' && c.name === 'AskUserQuestion').map(c => String(c.id ?? 'question')),
       apiError,
       stopReason: typeof d.message?.stop_reason === 'string' ? d.message.stop_reason : undefined,
       branch: typeof d.gitBranch === 'string' ? d.gitBranch : undefined,

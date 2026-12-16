@@ -45,11 +45,12 @@
   main::-webkit-scrollbar { width: 6px; } main::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
 
   /* settings popover */
-  .pop { position: absolute; top: 40px; right: 8px; z-index: 10; width: 250px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.55); padding: 6px; display: none; }
+  .pop { position: absolute; top: 40px; right: 8px; z-index: 10; width: 250px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.55); padding: 6px; display: none; max-height: calc(100vh - 50px); overflow-y: auto; }
   .pop.show { display: block; animation: popin .15s ease-out; }
   @keyframes popin { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
   .pop .it { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 12px; }
   .pop .it:hover { background: var(--bg-3); }
+  .pop .it.busy { opacity: .55; cursor: progress; }
   .pop .it .lbl { flex: 1; } .pop .it .hint { color: var(--muted); font-size: 10.5px; display: block; margin-top: 1px; }
   .sw { width: 30px; height: 17px; border-radius: 9px; background: var(--line-2); position: relative; flex: none; transition: background .15s; }
   .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--fg-2); transition: left .15s, background .15s; }
@@ -151,6 +152,20 @@
   .hooks.on { color: var(--done); border-color: rgba(61,220,132,.35); } .hooks.on i { background: var(--done); box-shadow: 0 0 6px var(--done); }
   .hooks.off { color: var(--needs); border-color: rgba(255,194,51,.35); cursor: pointer; } .hooks.off i { background: var(--needs); }
   footer .ver { font: 500 10.5px var(--mono); color: var(--muted); }
+  /* version + updates */
+  .upd-pill { margin-left: 6px; font: 700 10px var(--mono); color: #0f1116; background: var(--accent); border: 0; border-radius: 999px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
+  .upd-pill[hidden] { display: none; }
+  .upd-box { padding: 8px 8px 4px; }
+  .upd-ver { font: 600 11px var(--mono); color: var(--fg-2); }
+  .upd-ver span { display: block; margin-top: 2px; color: var(--muted); font: 500 10px var(--sans); }
+  .upd-msg { color: var(--muted); font-size: 11px; margin-top: 4px; line-height: 1.4; }
+  .upd-msg:empty { display: none; }
+  .upd-msg.hl { color: var(--accent); } .upd-msg.err { color: var(--error); }
+  .upd-bar { height: 3px; background: var(--bg-3); border-radius: 2px; margin-top: 6px; overflow: hidden; display: none; }
+  .upd-bar.show { display: block; } .upd-bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .upd-act { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .upd-act .btn[hidden] { display: none; }
+  .btn:disabled { opacity: .5; cursor: default; border-color: var(--line-2); color: var(--fg); }
   footer .upd { font: 500 10.5px var(--mono); color: var(--muted); }
   .toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(10px); background: var(--bg-3); border: 1px solid var(--line-2); color: var(--fg); padding: 6px 12px; border-radius: 8px; font-size: 11.5px; opacity: 0; transition: .2s; pointer-events: none; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -180,6 +195,7 @@
   <div class="logo"><svg width="14" height="14" style="color:var(--accent)"><use href="#i-logo"/></svg></div>
   <span class="title">JakWatcher</span>
   <span class="chips" id="chips"></span>
+  <button class="upd-pill" id="updPill" hidden title="Có bản mới: mở phần cập nhật"></button>
   <span class="spacer"></span>
   <button class="ib ctl" id="compact" title="Chế độ gọn"><svg><use href="#i-rows"/></svg></button>
   <button class="ib ctl" id="gear" title="Cài đặt"><svg><use href="#i-gear"/></svg></button>
@@ -192,12 +208,22 @@
   <div class="it" data-k="notifications"><span class="lbl">Thông báo hệ thống</span><span class="sw"></span></div>
   <div class="it" data-k="sound"><span class="lbl">Âm thanh</span><span class="sw"></span></div>
   <div class="it" data-k="startExpanded"><span class="lbl">Mở panel khi khởi động</span><span class="sw"></span></div>
+  <div class="it" data-k="launchAtLogin"><span class="lbl">Chạy khi khởi động máy<span class="hint" id="loginHint">Tự mở khi bạn đăng nhập</span></span><span class="sw"></span></div>
+  <div class="it" id="gnomeItem" style="display:none"><span class="lbl">Nhảy cửa sổ tức thì (GNOME)<span class="hint" id="gnomeHint"></span></span><button class="btn" id="gnomeBtn">Cài</button></div>
+  <div class="it" data-k="runAsAdmin" id="adminItem" style="display:none"><span class="lbl">Chạy với quyền admin<span class="hint" id="adminHint">Chỉ cần khi terminal chạy Claude Code mở bằng admin. Hỏi UAC mỗi lần mở app</span></span><span class="sw"></span></div>
   <div class="sep"></div>
   <div class="it" style="cursor:default"><span class="lbl">Ẩn session rảnh quá<span class="hint">0 = không ẩn</span></span><input id="hideIdle" type="number" min="0" max="999"> <span style="color:var(--muted);font-size:11px">phút</span></div>
   <div class="it" style="cursor:default"><span class="lbl">Độ mờ panel</span><input id="opacity" type="range" min="0.3" max="1" step="0.05"></div>
   <div class="sep"></div>
   <div class="it" id="copyHook"><span class="lbl">Copy khối hooks<span class="hint">Dán vào ~/.claude/settings.json</span></span><svg style="width:13px;height:13px;stroke:var(--fg-2);fill:none;stroke-width:2"><use href="#i-copy"/></svg></div>
-  <div class="ft" id="ver"></div>
+  <div class="sep"></div>
+  <div class="it" data-k="checkUpdates"><span class="lbl">Tự kiểm tra cập nhật<span class="hint">Lúc mở app và mỗi 6 giờ</span></span><span class="sw"></span></div>
+  <div class="upd-box" id="updBox">
+    <div class="upd-ver"><b id="verCur">JakWatcher</b><span id="verKind"></span></div>
+    <div class="upd-msg" id="updMsg"></div>
+    <div class="upd-bar" id="updBar"><i></i></div>
+    <div class="upd-act"><button class="btn" id="updBtn">Kiểm tra cập nhật</button><button class="btn" id="updPage" hidden>Xem thay đổi</button></div>
+  </div>
 </div>
 <nav>
   <button class="on" data-tab="live">Sessions<span class="count" id="cLive"></span></button>
@@ -229,7 +255,7 @@
   const stateLabel = { busy: 'BUSY', needs_you: 'WAIT', error: 'ERROR', idle: 'IDLE', ended: 'ENDED', starting: 'START' };
   const projColor = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${h % 360} 72% 74%)`; };
   const toolIcon = (d) => /Bash|Shell/.test(d) ? 'i-term' : /Edit|Write|Read|Glob|Grep/.test(d) ? 'i-code' : /Agent|Task/.test(d) ? 'i-cpu' : 'i-bolt';
-  let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1600); }
+  let toastT; function toast(m, ms = 1600) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 
   function visibleSessions() {
     const now = Date.now(), hideMs = (cfg.hideIdleMinutes || 0) * 60000;
@@ -345,9 +371,27 @@
     document.querySelectorAll('.pop .it[data-k]').forEach(it => it.querySelector('.sw').classList.toggle('on', !!c[it.dataset.k]));
     if (document.activeElement !== $('#hideIdle')) $('#hideIdle').value = c.hideIdleMinutes;
     $('#opacity').value = c.opacity;
+    $('#adminItem').style.display = c.platform === 'win32' ? '' : 'none';
+    $('#gnomeItem').style.display = c.gnomeJump ? '' : 'none';
+    if (c.gnomeJump) {
+      $('#gnomeHint').textContent = { active: 'Đang hoạt động: "Tới cửa sổ" nhảy ngay, cả VS Code lẫn terminal',
+        installed: 'Đã cài. Đăng xuất rồi đăng nhập lại một lần để dùng',
+        missing: 'Wayland chặn app đưa cửa sổ khác lên trước. Cài extension nhỏ của JakWatcher để nhảy ngay' }[c.gnomeJump];
+      $('#gnomeBtn').style.display = c.gnomeJump === 'missing' ? '' : 'none';
+    }
+    if (c.platform === 'darwin') $('#loginHint').textContent = 'Lần đầu có thể phải cho phép trong Cài đặt hệ thống › Mục đăng nhập';
+    if (c.platform === 'win32') $('#loginHint').textContent = c.runAsAdmin ? 'Qua Task Scheduler, có quyền admin, không hỏi UAC' : 'Tự mở khi bạn đăng nhập';
+    if (c.platform === 'win32') $('#adminHint').textContent = !c.runAsAdmin ? 'Chỉ cần khi terminal chạy Claude Code mở bằng admin. Hỏi UAC mỗi lần mở app'
+      : c.elevated ? 'Đang chạy với quyền admin' : 'Chưa có quyền admin (UAC bị huỷ)';
   }
-  const ACTION_FOR = { alwaysOnTop: 'pin', speech: 'speech', notifications: 'notifications', sound: 'sound', startExpanded: 'startExpanded' };
-  document.querySelectorAll('.pop .it[data-k]').forEach(it => it.onclick = () => watcher.action(ACTION_FOR[it.dataset.k], !cfg[it.dataset.k]));
+  $('#gnomeBtn').onclick = (e) => { e.stopPropagation(); const b = $('#gnomeBtn'); b.disabled = true; watcher.action('installShellExt').finally(() => { b.disabled = false; }); };
+  const ACTION_FOR = { alwaysOnTop: 'pin', speech: 'speech', notifications: 'notifications', sound: 'sound', startExpanded: 'startExpanded', checkUpdates: 'checkUpdates', launchAtLogin: 'launchAtLogin', runAsAdmin: 'runAsAdmin' };
+  // launchAtLogin / runAsAdmin may wait on a UAC prompt: ignore further clicks on an item until main answers.
+  document.querySelectorAll('.pop .it[data-k]').forEach(it => it.onclick = () => {
+    if (it.classList.contains('busy')) return;
+    it.classList.add('busy');
+    watcher.action(ACTION_FOR[it.dataset.k], !cfg[it.dataset.k]).finally(() => it.classList.remove('busy'));
+  });
   $('#gear').onclick = (e) => { e.stopPropagation(); $('#pop').classList.toggle('show'); $('#gear').classList.toggle('on', $('#pop').classList.contains('show')); };
   document.addEventListener('click', (e) => { if (!e.target.closest('#pop') && !e.target.closest('#gear')) { $('#pop').classList.remove('show'); $('#gear').classList.remove('on'); } });
   $('#copyHook').onclick = () => { watcher.action('hookSnippet'); toast('Đã copy khối hooks'); };
@@ -356,9 +400,47 @@
   $('#quit').onclick = () => watcher.action('quit');
   $('#hideIdle').onchange = (e) => watcher.action('hideIdle', Number(e.target.value)).then(render);
   $('#opacity').oninput = (e) => watcher.action('opacity', Number(e.target.value));
-  watcher.action('version').then(v => { $('#ver').textContent = 'JakWatcher v' + v; });
+  // ---- version + updates ----
+  let upd = null;
+  function renderUpdate(st) {
+    if (!st) return;
+    upd = st;
+    $('#verCur').textContent = 'JakWatcher v' + st.current;
+    $('#verKind').textContent = st.kindLabel ? 'Bản ' + st.kindLabel : '';
+    const busy = st.status === 'checking' || st.status === 'downloading' || st.status === 'installing';
+    const at = st.checkedAt ? ' · ' + new Date(st.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    let msg = '', cls = '', label = 'Kiểm tra cập nhật';
+    switch (st.status) {
+      case 'checking': msg = 'Đang kiểm tra…'; break;
+      case 'none': msg = (st.message || 'Đang dùng bản mới nhất') + at; label = 'Kiểm tra lại'; break;
+      case 'available':
+        msg = st.message || ('Có bản mới v' + st.latest + (st.canInstall ? '' : ' · cần tải và cài thủ công'));
+        cls = st.message ? 'err' : 'hl';
+        label = st.canInstall ? 'Cập nhật lên v' + st.latest : 'Mở trang tải về';
+        break;
+      case 'downloading': msg = 'Đang tải v' + st.latest + '… ' + Math.round((st.progress || 0) * 100) + '%'; cls = 'hl'; break;
+      case 'installing': msg = st.message || 'Đang cài…'; cls = 'hl'; break;
+      case 'manual': msg = st.message || ''; cls = 'hl'; label = 'Kiểm tra lại'; break;
+      case 'error': msg = st.message || 'Lỗi'; cls = 'err'; label = 'Thử lại'; break;
+    }
+    $('#updMsg').textContent = msg; $('#updMsg').className = 'upd-msg ' + cls;
+    $('#updBar').classList.toggle('show', st.status === 'downloading');
+    $('#updBar i').style.width = Math.round((st.progress || 0) * 100) + '%';
+    $('#updBtn').textContent = busy ? (st.status === 'checking' ? 'Đang kiểm tra…' : 'Đang cập nhật…') : label;
+    $('#updBtn').disabled = busy;
+    $('#updPage').hidden = !st.pageUrl || st.status === 'none';
+    const pill = $('#updPill');
+    pill.hidden = !(st.status === 'available' || st.status === 'downloading' || st.status === 'installing');
+    pill.textContent = st.status === 'downloading' ? Math.round((st.progress || 0) * 100) + '%' : '⬆ v' + st.latest;
+  }
+  $('#updBtn').onclick = (e) => { e.stopPropagation(); watcher.action(upd && upd.status === 'available' ? 'updateInstall' : 'updateCheck'); };
+  $('#updPage').onclick = (e) => { e.stopPropagation(); watcher.action('updatePage'); };
+  // The settings popover can be taller than the panel: open it scrolled to the update section.
+  $('#updPill').onclick = (e) => { e.stopPropagation(); $('#pop').classList.add('show'); $('#gear').classList.add('on'); $('#updBox').scrollIntoView({ block: 'end' }); };
+  watcher.onUpdate(renderUpdate);
+  watcher.action('update').then(renderUpdate);
   $('#hooks').onclick = () => { if ($('#hooks').classList.contains('off')) { watcher.action('hookSnippet'); toast('Đã copy khối hooks vào clipboard'); } };
-  $('#main').addEventListener('click', (e) => { const a = e.target.closest('[data-act=focus]'); if (a) { e.stopPropagation(); watcher.action('focus', a.dataset.v).then(err => toast(err || 'Đang chuyển tới cửa sổ')); } }, true);
+  $('#main').addEventListener('click', (e) => { const a = e.target.closest('[data-act=focus]'); if (a) { e.stopPropagation(); toast('Đang chuyển tới cửa sổ'); watcher.action('focus', a.dataset.v).then(err => { if (err) toast(err, 5000); }); } }, true);
   document.querySelectorAll('nav button').forEach(b => b.onclick = async () => { tab = b.dataset.tab; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); if (tab !== 'live') history = await watcher.action('history'); render(); });
   $('#list').addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]'); if (a) { e.stopPropagation(); if (a.dataset.act === 'focus') return; watcher.action(a.dataset.act, a.dataset.v); toast(a.dataset.act === 'copy' ? 'Đã copy' : 'Đang mở thư mục'); return; }

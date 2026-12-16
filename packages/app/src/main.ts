@@ -2,10 +2,14 @@ import { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, clipboard
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { Watcher, formatDuration, hookSettingsSnippet } from '@jakwatcher/core';
+import { Watcher, formatDuration, hookSettingsSnippet, ELEVATED_FLAG } from '@jakwatcher/core';
 import type { SessionSnapshot, TurnEndedEvent } from '@jakwatcher/core';
 import { ConfigStore } from './config';
 import { trayIcon } from './icon';
+import { Updater, kindLabel } from './updater';
+import { installShellExt, isGnome, refreshShellExtIfOutdated, shellExtStatus, shellFocus, type ShellExtStatus } from './gnome';
+import { isElevated, isLaunchAtLoginEnabled, launchCommand, relaunchElevated, setLaunchAtLogin, waitForParentExit } from './autostart';
+import type { UpdateState } from './updater';
 
 // Stable WM_CLASS / app name in dev and packaged builds, so the desktop entry (and its dock icon) matches the windows.
 app.setName('jakwatcher');
@@ -39,6 +43,9 @@ let tray: Tray | undefined;
 let drag: { win: BrowserWindow; offX: number; offY: number; timer: NodeJS.Timeout; started: number } | undefined;
 const BUBBLE = 52;
 let watcher: Watcher;
+let updater: Updater | undefined;
+let lastUpdateStatus = '';
+const UPDATE_CHECK_EVERY_MS = 6 * 3_600_000;
 let lastTrayState = '';
 
 if (!needsX11 && !app.requestSingleInstanceLock()) app.quit();
@@ -168,7 +175,21 @@ function anchorPanel(): void {
 }
 
 /** Bring the window that hosts a session to the front. VS Code reuses the window already open on that folder. */
-function focusSession(s: SessionSnapshot): Promise<string> {
+let gnomeJump: ShellExtStatus | undefined;
+
+/** Bring the session's window to the front. Resolves '' on success, else a message for the user. */
+async function focusSession(s: SessionSnapshot): Promise<string> {
+  // GNOME: the shell extension raises any window instantly, Wayland or not, VS Code or terminal.
+  if (process.platform === 'linux' && gnomeJump !== 'missing') {
+    const r = await shellFocus(s.pid, s.cwd);
+    if (r === 'ok') return '';
+  }
+  const err = await focusSessionFallback(s);
+  if (err && isGnome() && gnomeJump !== 'active') return err + '. Cài "Nhảy cửa sổ tức thì" trong Cài đặt để sửa';
+  return err;
+}
+
+function focusSessionFallback(s: SessionSnapshot): Promise<string> {
   return new Promise((resolve) => {
     const isVscode = s.entrypoint === 'claude-vscode';
     if (isVscode) {
@@ -282,7 +303,7 @@ function stopDrag(): void {
 }
 
 function sendConfig(panelOpen: boolean = panelVisible()): void {
-  const data = { ...cfg.data, panelOpen };
+  const data = { ...cfg.data, panelOpen, platform: process.platform, elevated: isElevated(), gnomeJump };
   win?.webContents.send('config', data);
   bubble?.webContents.send('config', data);
 }
@@ -334,6 +355,27 @@ function notify(title: string, body: string, urgent = false): void {
   if (cfg.data.sound) shell.beep();
 }
 
+function updateMenuItems(): Electron.MenuItemConstructorOptions[] {
+  const s = updater?.state;
+  const items: Electron.MenuItemConstructorOptions[] = [{ label: `JakWatcher v${app.getVersion()}${s ? ` (${kindLabel(s.kind)})` : ''}`, enabled: false }];
+  if (s?.status === 'available') items.push({ label: `Cập nhật lên v${s.latest}…`, click: () => { showPanel(); void updater?.install(); } });
+  else if (s?.status === 'downloading' || s?.status === 'installing') items.push({ label: 'Đang cập nhật…', enabled: false });
+  else items.push({ label: 'Kiểm tra cập nhật', click: () => { void updater?.check(); } });
+  return items;
+}
+
+function onUpdateState(s: UpdateState): void {
+  win?.webContents.send('update', s);
+  if (s.status === lastUpdateStatus) return;      // progress ticks: panel only
+  lastUpdateStatus = s.status;
+  tray?.setContextMenu(buildTrayMenu());
+  if (s.status === 'available' && s.latest && cfg.data.notifiedVersion !== s.latest) {
+    cfg.set('notifiedVersion', s.latest);         // announce each release once, not every 6 hours
+    showSpeech({ kind: 'info', id: 'update', title: `Có bản mới v${s.latest}`, body: `Đang dùng v${s.current}`, sub: 'click để mở panel và cập nhật', ttl: 20_000 });
+    notify('JakWatcher: có bản mới', `v${s.latest} đã có (đang dùng v${s.current}). Mở panel → Cài đặt để cập nhật.`);
+  }
+}
+
 function onTurnEnded(e: TurnEndedEvent): void {
   const { session, turn } = e;
   if (turn.durationMs < 2000 && turn.toolCount === 0) return; // trivial reply, not worth a notification
@@ -351,11 +393,113 @@ function onTurnEnded(e: TurnEndedEvent): void {
   }
 }
 
+// ---------------------------------------------------------------- launch at login / run as admin
+
+/** Short status message: in the speech bubble, or as a system notification when the bubble is turned off. */
+function tell(title: string, body = ''): void {
+  if (cfg.data.speech && bubble) showSpeech({ kind: 'info', id: 'autostart', title, body, ttl: 8000 });
+  else notify(title, body);
+}
+
+function settingsChanged(): void { tray?.setContextMenu(buildTrayMenu()); sendConfig(); }
+
+let autostartBusy = false;
+async function toggleLaunchAtLogin(on: boolean): Promise<boolean> {
+  if (autostartBusy) { settingsChanged(); return false; }
+  autostartBusy = true;
+  try {
+    const admin = process.platform === 'win32' && cfg.data.runAsAdmin;
+    const r = await setLaunchAtLogin(on, admin, !!cfg.data.adminTask);
+    if (r.ok) {
+      cfg.data.launchAtLogin = on;
+      cfg.data.adminTask = on && admin;
+      cfg.data.autostartExe = on ? launchCommand().exe : undefined;
+      cfg.save();
+    }
+    if (r.message) tell(r.ok ? 'Chạy khi khởi động máy' : 'Không đổi được', r.message);
+    return r.ok;
+  } finally { autostartBusy = false; settingsChanged(); }
+}
+
+/** Give up the single-instance lock so an elevated copy can take it, run fn, and take it back if we stay. */
+async function withoutLock<T>(fn: () => Promise<T>, stay: (r: T) => boolean): Promise<T> {
+  app.releaseSingleInstanceLock();
+  const r = await fn();
+  if (stay(r) && !app.requestSingleInstanceLock()) { quitting = true; app.quit(); }
+  return r;
+}
+
+function exitForElevatedCopy(): void {
+  quitting = true;
+  watcher?.stop();
+  cfg.save();
+  app.exit(0);
+}
+
+async function toggleRunAsAdmin(on: boolean): Promise<void> {
+  if (process.platform !== 'win32' || autostartBusy) { settingsChanged(); return; }
+  if (on) {
+    cfg.set('runAsAdmin', true);
+    if (isElevated()) {
+      // Already elevated: only the autostart mechanism changes (Run key -> logon task).
+      if (cfg.data.launchAtLogin) await toggleLaunchAtLogin(true);
+      settingsChanged();
+      return;
+    }
+    autostartBusy = true;
+    // The elevated copy switches autostart to the logon task itself when it starts (see syncAutostart).
+    const started = await withoutLock(() => relaunchElevated(), ok => !ok);
+    autostartBusy = false;
+    if (started) { exitForElevatedCopy(); return; }
+    cfg.set('runAsAdmin', false);
+    tell('Chưa có quyền admin', 'Bạn đã huỷ hộp thoại UAC');
+    settingsChanged();
+    return;
+  }
+  cfg.set('runAsAdmin', false);
+  if (cfg.data.launchAtLogin || cfg.data.adminTask) await toggleLaunchAtLogin(cfg.data.launchAtLogin);
+  if (isElevated()) tell('Đã tắt quyền admin', 'Từ lần mở sau JakWatcher chạy với quyền thường');
+  settingsChanged();
+}
+
+/**
+ * Startup: elevate if asked to (Windows), then reconcile the autostart state with the OS and re-point the entry
+ * if the program it starts was moved or deleted (e.g. an AppImage or portable exe moved to another folder).
+ * Returns false when this process is handing over to an elevated copy and must not continue.
+ */
+async function syncStartup(): Promise<boolean> {
+  const win32 = process.platform === 'win32';
+  if (win32 && cfg.data.runAsAdmin && !isElevated() && !process.argv.includes(ELEVATED_FLAG) && !process.argv.includes('--smoke')) {
+    const started = await withoutLock(() => relaunchElevated(), ok => !ok);
+    if (started) { exitForElevatedCopy(); return false; }
+    setTimeout(() => tell('Đang chạy quyền thường', 'Hộp thoại UAC đã bị huỷ'), 3000);
+  }
+  await waitForParentExit();
+
+  if (win32 && cfg.data.runAsAdmin) {
+    // The logon task may not be readable without admin rights, so the config is trusted for it.
+    const wantTask = cfg.data.launchAtLogin;
+    const stale = !!cfg.data.autostartExe && !fs.existsSync(cfg.data.autostartExe);
+    if (wantTask && isElevated() && (!cfg.data.adminTask || stale)) await toggleLaunchAtLogin(true);
+    return true;
+  }
+  const on = isLaunchAtLoginEnabled();
+  if (on !== cfg.data.launchAtLogin) cfg.set('launchAtLogin', on);
+  if (on && (!cfg.data.autostartExe || !fs.existsSync(cfg.data.autostartExe)) && launchCommand().exe !== cfg.data.autostartExe) {
+    await toggleLaunchAtLogin(true);
+  }
+  return true;
+}
+
 function buildTrayMenu(): Menu {
   return Menu.buildFromTemplate([
     { label: 'Mở / đóng panel', click: () => togglePanel() },
     { label: 'Hiện bubble', click: () => { bubble?.show(); } },
     { label: 'Mở panel khi khởi động', type: 'checkbox', checked: cfg.data.startExpanded, click: (m) => { cfg.set('startExpanded', m.checked); } },
+    { label: 'Chạy khi khởi động máy', type: 'checkbox', checked: cfg.data.launchAtLogin, click: (m) => { void toggleLaunchAtLogin(m.checked); } },
+    ...(process.platform === 'win32'
+      ? [{ label: 'Chạy với quyền admin', type: 'checkbox' as const, checked: cfg.data.runAsAdmin, click: (m: Electron.MenuItem) => { void toggleRunAsAdmin(m.checked); } }]
+      : []),
     { label: 'Ghim trên cùng', type: 'checkbox', checked: cfg.data.alwaysOnTop, click: (m) => { cfg.set('alwaysOnTop', m.checked); if (win) applyPin(win, m.checked); sendConfig(); } },
     { label: 'Hộp thoại cạnh bubble', type: 'checkbox', checked: cfg.data.speech, click: (m) => { cfg.set('speech', m.checked); sendConfig(); } },
     { label: 'Thông báo hệ thống', type: 'checkbox', checked: cfg.data.notifications, click: (m) => { cfg.set('notifications', m.checked); sendConfig(); } },
@@ -363,6 +507,8 @@ function buildTrayMenu(): Menu {
     { type: 'separator' },
     { label: 'Copy hook snippet (settings.json)', click: () => { clipboard.writeText(JSON.stringify(hookSettingsSnippet(cfg.data.hookPort), null, 2)); notify('JakWatcher', 'Đã copy khối "hooks" vào clipboard. Dán vào ~/.claude/settings.json'); } },
     { label: 'Mở thư mục dữ liệu', click: () => shell.openPath(watcher.opts.dataDir) },
+    { type: 'separator' },
+    ...updateMenuItems(),
     { type: 'separator' },
     { label: 'Thoát', click: () => { quitting = true; app.quit(); } },
   ]);
@@ -399,6 +545,20 @@ ipcMain.handle('action', async (_e, name: string, payload: any) => {
     case 'startExpanded': cfg.set('startExpanded', !!payload); tray?.setContextMenu(buildTrayMenu()); break;
     case 'speech': cfg.set('speech', !!payload); tray?.setContextMenu(buildTrayMenu()); break;
     case 'version': return app.getVersion();
+    case 'update': return updater?.state;
+    case 'updateCheck': return updater?.check();
+    case 'updateInstall': return updater?.install();
+    case 'updatePage': updater?.openPage(); break;
+    case 'launchAtLogin': return toggleLaunchAtLogin(!!payload);
+    case 'installShellExt': {
+      const r = await installShellExt();
+      gnomeJump = await shellExtStatus();
+      tell(r.ok ? 'Nhảy cửa sổ tức thì' : 'Không cài được', r.message);
+      sendConfig();
+      return r;
+    }
+    case 'runAsAdmin': await toggleRunAsAdmin(!!payload); break;
+    case 'checkUpdates': cfg.set('checkUpdates', !!payload); if (payload) void updater?.check(); break;
     case 'fitHeight': {
       if (win && typeof payload === 'number') {
         const b = win.getBounds();
@@ -414,6 +574,8 @@ ipcMain.handle('action', async (_e, name: string, payload: any) => {
 });
 
 app.whenReady().then(async () => {
+  if (!await syncStartup()) return;
+  if (isGnome()) { refreshShellExtIfOutdated(); void shellExtStatus().then(st => { gnomeJump = st; sendConfig(); }); }
   if (process.platform === 'darwin') { app.dock?.setIcon(APP_ICON); app.dock?.hide(); }
   watcher = new Watcher({ hookPort: cfg.data.hookPort });
   watcher.on('log', (m) => console.error('[watcher]', m));
@@ -430,6 +592,10 @@ app.whenReady().then(async () => {
   win = createWindow();
   bubble = createBubble();
   speech = createSpeech();
+  updater = new Updater(onUpdateState, () => { watcher.stop(); cfg.save(); });
+  // First check a little after startup (not while the windows are still coming up), then every few hours.
+  setTimeout(() => { if (cfg.data.checkUpdates) void updater?.check(); }, 15_000);
+  setInterval(() => { if (cfg.data.checkUpdates) void updater?.check(); }, UPDATE_CHECK_EVERY_MS);
 
   if (process.argv.includes('--smoke')) {
     setTimeout(async () => {

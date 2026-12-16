@@ -2,11 +2,12 @@
 
 Mini-app (Linux, Windows, macOS) theo dõi realtime mọi session **Claude Code** đang chạy trên máy, nhóm theo dự án: trạng thái busy / cần bạn / xong / lỗi, thời gian turn hiện tại, tool đang chạy, ETA thống kê, cost. Gồm một bubble nổi always-on-top, panel chi tiết, icon tray và thông báo. Có cả bản TUI chạy trong terminal.
 
-Chỉ đọc metadata cục bộ (`~/.claude/sessions`, `~/.claude/projects/*.jsonl`). Không gửi gì ra ngoài máy, không hiển thị nội dung hội thoại.
+Chỉ đọc metadata cục bộ (`~/.claude/sessions`, `~/.claude/projects/*.jsonl`) và không hiển thị nội dung hội thoại. Kết nối ra ngoài duy nhất là việc kiểm tra bản mới trên GitHub Releases (xem [Cập nhật](#cập-nhật)); tắt được trong cài đặt.
 
 - [Cài đặt](#cài-đặt)
 - [Bật hooks](#bật-hooks-khuyến-nghị)
 - [Sử dụng](#bubble--panel)
+- [Cập nhật](#cập-nhật)
 - [Chạy từ mã nguồn](#chạy-từ-mã-nguồn)
 - Phát hành bản mới: xem [RELEASE.md](RELEASE.md)
 
@@ -109,9 +110,58 @@ Khi bật app chỉ có một **bubble cú đêm** luôn nổi trên mọi cửa
 - **Hộp thoại comic**: khi một turn xong / Claude cần permission / lỗi, một bong bóng thoại có đuôi chỉ vào bubble hiện ra cạnh nó (xếp tối đa 3 tin, tự tắt sau 7–20s, rê chuột để giữ, click để mở panel). Tắt/bật ở tray → *Hộp thoại cạnh bubble* (`speech` trong config). Thông báo hệ thống là tùy chọn riêng.
 - **Rê chuột** lên bubble: hộp thoại liệt kê nhanh các session đang chạy (không cần mở panel).
 - **Tới cửa sổ**: trong hộp thoại và ngăn chi tiết session có nút nhảy thẳng tới cửa sổ của session đó. Session VS Code/Cursor: gọi `code <cwd>` nên editor tự đưa cửa sổ đúng thư mục lên trước (chạy được cả trên Wayland). Session CLI: tìm cửa sổ terminal có tiêu đề chứa tên dự án qua `wmctrl`/`xdotool` (Linux, chỉ X11), AppleScript (macOS) hoặc PowerShell (Windows; Windows có thể chỉ nháy nút trên taskbar thay vì đưa cửa sổ lên trước); nếu không tìm thấy, app báo và bạn có thể copy lệnh `claude --resume`.
-- **Cài đặt** gom trong nút bánh răng: ghim panel, hộp thoại, thông báo, âm thanh, mở panel khi khởi động, ẩn session rảnh, độ mờ, copy hook snippet.
+- **Tới cửa sổ trên GNOME (Ubuntu)**: Wayland không cho một app đưa cửa sổ của app khác lên trước. GNOME chỉ hiện thông báo *"… is ready"* để bạn tự bấm. Bấm **Cài** ở mục *Nhảy cửa sổ tức thì (GNOME)* trong Cài đặt: JakWatcher cài một extension nhỏ (`jakwatcher@tabtab.me`) để GNOME Shell đưa đúng cửa sổ lên ngay, cả VS Code lẫn terminal. Cần đăng xuất rồi đăng nhập lại một lần. Extension chỉ làm một việc là đưa cửa sổ lên trước; nó tìm cửa sổ theo process của session và tên thư mục, không gửi dữ liệu gì ra ngoài. Gỡ bằng ứng dụng *Extensions*, hoặc `gnome-extensions uninstall jakwatcher@tabtab.me`.
+- **Cài đặt** gom trong nút bánh răng: ghim panel, hộp thoại, thông báo, âm thanh, mở panel khi khởi động, chạy khi khởi động máy, chạy với quyền admin (chỉ Windows), ẩn session rảnh, độ mờ, copy hook snippet.
 - Panel nhớ vị trí tương đối so với bubble sau khi bạn kéo nó.
 - Menu tray có *Mở panel khi khởi động* nếu muốn panel hiện sẵn (`startExpanded` trong config, hoặc chạy với `--expanded`).
+
+## Chạy khi khởi động máy
+
+Bật mục **Chạy khi khởi động máy** trong Cài đặt (hoặc menu tray) để JakWatcher tự mở mỗi khi bạn đăng nhập.
+
+| Hệ điều hành | App đăng ký ở đâu | Tắt từ bên ngoài app |
+|---|---|---|
+| Linux | File `~/.config/autostart/jakwatcher.desktop` (chuẩn XDG, chạy được trên GNOME, KDE, XFCE...) | Xoá file đó, hoặc tắt trong GNOME Tweaks › Ứng dụng khởi động |
+| Windows | Khoá `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | Task Manager › Startup apps |
+| macOS | Mục đăng nhập (Login Items) của hệ thống | Cài đặt hệ thống › Chung › Mục đăng nhập |
+
+- Mục này phản ánh trạng thái thật của hệ điều hành: tắt từ bên ngoài app thì lần mở sau công tắc trong app cũng tắt theo.
+- Mục đăng ký chạy đúng file bạn đang dùng (file `.AppImage`, `/opt/JakWatcher/jakwatcher`, file portable `.exe`...). Nếu bạn chuyển file sang thư mục khác, lần mở tiếp theo app tự sửa lại đường dẫn.
+- macOS: lần đầu bật có thể phải cho phép trong *Mục đăng nhập*. Để app trong `/Applications` trước khi bật, không chạy thẳng từ thư mục Downloads.
+- Gỡ cài đặt **không** tự xoá mục này. Tắt công tắc trước khi gỡ, hoặc xoá tay theo bảng trên.
+
+### Chạy với quyền admin (chỉ Windows)
+
+Chỉ cần khi bạn mở terminal chạy Claude Code bằng *Run as administrator*. Windows không cho một app thường đưa cửa sổ của app chạy quyền admin lên trước, nên nút **Tới cửa sổ** không hoạt động với các terminal đó. Ngoài trường hợp này, việc theo dõi session không cần quyền admin.
+
+- Bật mục này thì Windows hỏi UAC, rồi app tự mở lại với quyền admin. Từ đó trở đi, **mỗi lần mở app đều hỏi UAC**. Nếu bạn huỷ hộp thoại UAC, app vẫn chạy với quyền thường.
+- Nếu bật cả *Chạy khi khởi động máy*, app dùng một tác vụ Task Scheduler tên `JakWatcher` (chạy với quyền cao nhất khi bạn đăng nhập) thay cho khoá Run, nên khởi động cùng máy **không** hỏi UAC. Xem hoặc xoá trong Task Scheduler › Task Scheduler Library.
+- Tắt mục này: tác vụ trên bị xoá và app quay lại dùng khoá Run. App đang chạy vẫn giữ quyền admin tới khi bạn thoát.
+- Nếu tài khoản Windows của bạn không phải admin và bạn nhập mật khẩu của một tài khoản admin khác vào UAC, app sẽ chạy dưới tài khoản kia và không thấy session của bạn. Trường hợp đó đừng bật mục này.
+
+Trên Linux và macOS không có tùy chọn này: chạy bằng root thì app đọc `~/.claude` của root nên không thấy session nào của bạn.
+
+## Cập nhật
+
+Version đang dùng hiện ở cuối khung **Cài đặt** (nút bánh răng) và trong menu tray, kèm kiểu cài (AppImage, gói .deb, bản cài Windows...).
+
+App tự kiểm tra bản mới trên GitHub Releases khoảng 15 giây sau khi mở, rồi cứ 6 giờ một lần. Khi có bản mới:
+- Một hộp thoại cạnh bubble và một thông báo hệ thống báo *"Có bản mới vX.Y.Z"*, mỗi bản chỉ báo một lần.
+- Header panel có nút **⬆ vX.Y.Z**. Bấm vào sẽ mở phần cập nhật trong Cài đặt.
+
+Nút **Cập nhật** làm việc khác nhau tùy kiểu cài. File tải về luôn được đối chiếu với `SHA256SUMS.txt` của bản phát hành; không khớp thì bị xoá và không cài.
+
+| Kiểu cài | Khi bấm Cập nhật |
+|---|---|
+| AppImage | Tải AppImage mới, thay file hiện tại, tự khởi động lại. Thư mục chứa AppImage phải ghi được. |
+| .deb | Tải gói mới, hỏi mật khẩu (cửa sổ của hệ thống), cài bằng apt, tự khởi động lại. |
+| Windows (bộ cài) | Tải `setup.exe` mới, đóng app và mở bộ cài; cài đè lên thư mục cũ. |
+| macOS | Tải `.dmg` (hoặc `.zip`) vào Downloads và mở ra; bạn kéo app mới vào Applications để thay bản cũ. |
+| Windows portable / zip, thư mục giải nén, chạy từ mã nguồn | Mở trang tải về để cập nhật thủ công. |
+
+Bấm **Kiểm tra cập nhật** để kiểm tra ngay. Tắt việc tự kiểm tra bằng mục *Tự kiểm tra cập nhật* trong Cài đặt (`checkUpdates` trong `config.json`). Việc kiểm tra gửi một request tới `api.github.com`: GitHub thấy địa chỉ IP của bạn và version app (trong User-Agent), ngoài ra không gửi gì khác.
+
+> Bản v0.1.0 chưa có tính năng này: cần tự cài bản mới một lần, từ đó trở đi app tự báo.
 
 ## Always-on-top hoạt động thế nào
 
@@ -142,7 +192,7 @@ ETA = p50 (và p90) của các turn đã hoàn thành trong cùng dự án, **ch
 - macOS: `~/Library/Application Support/jakwatcher/`
 - Windows: `%APPDATA%\jakwatcher\`
 
-Gỡ cài đặt không xoá thư mục này. Xoá tay nếu muốn dọn sạch.
+Gỡ cài đặt không xoá thư mục này, cũng không xoá mục [chạy khi khởi động máy](#chạy-khi-khởi-động-máy). Xoá tay nếu muốn dọn sạch.
 
 ## Xử lý sự cố
 

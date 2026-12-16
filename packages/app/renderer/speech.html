@@ -83,10 +83,11 @@
     el.querySelector('.x').addEventListener('click', (e) => { e.stopPropagation(); remove(el); });
     el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (b.dataset.act === 'focus') watcher.action('focus', m.sessionId).then(err => { if (err) { b.textContent = 'Không tìm thấy'; b.title = err; } else remove(el); });
+      // Close at once: waiting for the window manager made the button feel dead. On failure open the panel instead.
+      if (b.dataset.act === 'focus') { remove(el); watcher.action('focus', m.sessionId).then(err => { if (err) watcher.action('speechClick', m); }); }
       else { watcher.action('speechClick', m); remove(el); }
     }));
-    el.addEventListener('click', () => { if (m.canFocus) watcher.action('focus', m.sessionId).then(err => { if (err) watcher.action('speechClick', m); remove(el); }); else { watcher.action('speechClick', m); remove(el); } });
+    el.addEventListener('click', () => { remove(el); if (m.canFocus) watcher.action('focus', m.sessionId).then(err => { if (err) watcher.action('speechClick', m); }); else watcher.action('speechClick', m); });
     stack.prepend(el);
     while (stack.children.length > 3) stack.lastElementChild.remove();
     retail(); fit();

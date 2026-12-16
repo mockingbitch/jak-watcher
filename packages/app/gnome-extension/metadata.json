@@ -1,0 +1,8 @@
+{
+  "uuid": "jakwatcher@tabtab.me",
+  "name": "JakWatcher window jump",
+  "description": "Lets JakWatcher bring the window of a Claude Code session to the front when you click \"Tới cửa sổ\". Wayland does not allow apps to do this themselves.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/mockingbitch/jak-watcher",
+  "version": 1
+}

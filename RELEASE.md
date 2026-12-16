@@ -103,7 +103,8 @@ Checklist:
 - [ ] AppImage chạy được: `./JakWatcher-*.AppImage --smoke` với `SMOKE_SHOT` như trên.
 - [ ] `.deb`: `apt-get -s install ./JakWatcher-*-linux-amd64.deb` không báo thiếu phụ thuộc. Nếu cài thật, mở từ menu ứng dụng phải chạy `/opt/JakWatcher/jakwatcher`.
 - [ ] Gói Windows có đủ nội dung (xem bên dưới).
-- [ ] Bản Windows và macOS: chạy thử trên máy thật nếu có. Bản build trên Linux chưa được kiểm tra trên Windows hay macOS thật.
+- [ ] *Chạy khi khởi động máy* trên Linux: bật trong Cài đặt thì có `~/.config/autostart/jakwatcher.desktop` (`desktop-file-validate` không báo lỗi), `gio launch` file đó mở được app; tắt thì file bị xoá.
+- [ ] Bản Windows và macOS: chạy thử trên máy thật nếu có. Bản build trên Linux chưa được kiểm tra trên Windows hay macOS thật. Trên Windows nhớ thử: bật/tắt chạy khi khởi động (Task Manager › Startup apps), bật quyền admin (UAC, app mở lại có quyền admin, huỷ UAC thì app vẫn chạy), bật cả hai rồi đăng xuất/đăng nhập (tác vụ `JakWatcher` trong Task Scheduler, không hỏi UAC).
 
 **Kiểm tra gói Windows trên Linux.** Không cài thử được bộ cài dưới wine: trước khi cài, trình cài dùng PowerShell kiểm tra app có đang chạy không, mà PowerShell của wine là bản giả luôn báo "có", nên trình cài dừng với mã 2. Thay vào đó, kiểm tra nội dung bằng 7-Zip mà electron-builder đã tải về:
 
@@ -139,6 +140,14 @@ gh release create v0.2.0 --repo mockingbitch/jak-watcher --title "JakWatcher v0.
 Nếu có bản `.dmg` build trên Mac, thêm `JakWatcher-0.2.0-*.dmg` vào cuối lệnh.
 
 Release notes nên nhắc người dùng rằng app chưa được ký số, và trỏ tới hướng dẫn cài trong README.
+
+**Để tính năng cập nhật trong app hoạt động**, bản phát hành phải:
+- Được publish, không để draft hay prerelease. App chỉ đọc `releases/latest` của `mockingbitch/jak-watcher`.
+- Có tag dạng `vX.Y.Z` lớn hơn version đang cài.
+- Có `SHA256SUMS.txt` liệt kê mọi file cài đặt. Thiếu file này, hoặc thiếu dòng của gói tương ứng, thì app từ chối cập nhật tại chỗ.
+- Giữ nguyên quy ước tên file `JakWatcher-<version>-<os>-<arch>.<ext>` (`-linux-x86_64.AppImage`, `-linux-amd64.deb`, `-win-x64-setup.exe`, `-mac-<arch>.dmg` / `.zip`). App chọn file theo hậu tố này (`packages/core/src/update.ts`).
+
+**Thử luồng cập nhật trước khi phát hành.** Biến `JAKWATCHER_UPDATE_API` trỏ app sang một server giả lập GitHub, khi đó app cũng bỏ qua yêu cầu file phải tải từ `github.com`. Server chỉ cần trả JSON dạng `releases/latest` (`tag_name`, `html_url`, `assets[].name/size/browser_download_url`) và phục vụ các file. Cách đã dùng: build hai AppImage với `-c.extraMetadata.version=<cũ>` và `<mới>`, chạy bản cũ với `APPIMAGE_EXTRACT_AND_RUN=1 JAKWATCHER_UPDATE_API=http://127.0.0.1:<port>/releases/latest`, bấm Cập nhật, rồi kiểm tra app khởi động lại thành version mới. Thêm `--remote-debugging-port=<port>` nếu muốn điều khiển panel bằng script qua DevTools Protocol.
 
 ## Ký số (chưa làm)
 

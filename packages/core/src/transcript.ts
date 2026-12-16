@@ -9,6 +9,8 @@ export type TranscriptEvent =
       tools: string[]; thinking: boolean; hasText: boolean; endsWithQuestion: boolean;
       askedQuestion: boolean; apiError: boolean; stopReason?: string; branch?: string;
     }
+  /** background task(s) reported over (completed, failed, stopped, killed) through a <task-notification> */
+  | { kind: 'task_done'; ts: number; ids: string[] }
   | { kind: 'cost'; costUSD?: number; apiDurationMs?: number; toolDurationMs?: number; linesAdded?: number; linesRemoved?: number }
   | { kind: 'other' };
 
@@ -22,6 +24,10 @@ export function parseLine(line: string): TranscriptEvent | null {
   const sidechain = d.isSidechain === true;
   const agentId = typeof d.agentId === 'string' ? d.agentId : undefined;
 
+  if (d.type === 'queue-operation' && d.operation === 'enqueue' && typeof d.content === 'string' && d.content.includes('<task-notification>')) {
+    const ids = [...d.content.matchAll(/<task-id>([^<\s]+)<\/task-id>/g)].map(m => m[1]);
+    return ids.length ? { kind: 'task_done', ts, ids } : { kind: 'other' };
+  }
   if (d.type === 'cost-state') {
     return {
       kind: 'cost', costUSD: num(d.totalCostUSD), apiDurationMs: num(d.totalAPIDuration),

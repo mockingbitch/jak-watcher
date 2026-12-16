@@ -12,6 +12,18 @@ export interface AppConfig {
   compact: boolean;
   startExpanded: boolean;
   speech: boolean;
+  /** check GitHub Releases for a newer version at startup and every few hours */
+  checkUpdates: boolean;
+  /** last version we already told the user about, so each release is announced once */
+  notifiedVersion?: string;
+  /** start with the OS session. The OS is asked at startup (the user may remove the entry outside the app) */
+  launchAtLogin: boolean;
+  /** Windows only: always run elevated (UAC at launch; a highest-privilege logon task when launchAtLogin) */
+  runAsAdmin: boolean;
+  /** Windows: an admin logon task is registered (so turning it off knows it must be removed) */
+  adminTask?: boolean;
+  /** the program the autostart entry starts, to re-point it if that file was moved or deleted */
+  autostartExe?: string;
   bounds?: { x: number; y: number; width: number; height: number };
   bubblePos?: { x: number; y: number };
   /** where the user last left the panel, relative to the bubble */
@@ -20,7 +32,8 @@ export interface AppConfig {
 
 const DEFAULTS: AppConfig = {
   hookPort: DEFAULT_HOOK_PORT, hideIdleMinutes: 30, opacity: 0.96, alwaysOnTop: true,
-  notifications: true, sound: false, compact: false, startExpanded: false, speech: true,
+  notifications: true, sound: false, compact: false, startExpanded: false, speech: true, checkUpdates: true,
+  launchAtLogin: false, runAsAdmin: false,
 };
 
 export class ConfigStore {

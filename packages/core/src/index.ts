@@ -7,3 +7,6 @@ export * from './hooks';
 export * from './history';
 export * from './eta';
 export * from './watcher';
+export * from './update';
+export * from './autostart';
+export * from './subagents';

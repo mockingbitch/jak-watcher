@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { compareVersions, pickAsset, parseSha256Sums } from '@jakwatcher/core';
+import { noNewPrivileges, startCopy } from './relaunch';
 import type { InstallKind, ReleaseAsset, ReleaseInfo } from '@jakwatcher/core';
 
 /**
@@ -156,9 +157,13 @@ export class Updater {
         return;
       }
       case 'deb': {
-        const code = await run('pkexec', ['env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', file]);
+        const install = ['pkexec', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y', file];
+        // Started by something that forbids gaining privileges: have the user's systemd run it instead.
+        if (noNewPrivileges()) install.unshift('systemd-run', '--user', '--wait', '--collect', '--quiet');
+        const code = await run(install[0], install.slice(1));
         if (code === 0) { this.relaunch(); return; }
-        if (code === 126 || code === 127) throw new Error('đã huỷ nhập mật khẩu');
+        if (code === 126) throw new Error('đã huỷ nhập mật khẩu');
+        if (code === 127) throw new Error(`không xin được quyền admin. Cài tay: sudo apt install ${file}`);
         if (code === -1) {                       // no pkexec: let the desktop's package installer take it
           await shell.openPath(file);
           this.set({ status: 'manual', message: 'Đã mở gói .deb bằng trình cài của hệ thống. Cài xong thì mở lại JakWatcher.' });
@@ -187,8 +192,10 @@ export class Updater {
   private relaunch(execPath?: string): void {
     this.beforeExit();
     // Same arguments and environment: on Wayland they already carry the XWayland switch, so no second restart.
-    const args = process.argv.slice(1);
-    app.relaunch(execPath ? { execPath, args } : { args });
+    // The new copy starts before this one is gone: hand it the single-instance lock and have it wait for us.
+    const args = process.argv.slice(1).filter(a => !a.startsWith('--jw-wait-pid='));
+    if (process.platform === 'linux') { app.releaseSingleInstanceLock(); args.push(`--jw-wait-pid=${process.pid}`); }
+    startCopy(execPath ?? process.execPath, args);
     app.exit(0);
   }
 }

@@ -9,6 +9,7 @@ import { trayIcon } from './icon';
 import { Updater, kindLabel } from './updater';
 import { installShellExt, isGnome, refreshShellExtIfOutdated, shellExtStatus, shellFocus, type ShellExtStatus } from './gnome';
 import { isElevated, isLaunchAtLoginEnabled, launchCommand, relaunchElevated, setLaunchAtLogin, waitForParentExit } from './autostart';
+import { startCopy } from './relaunch';
 import type { UpdateState } from './updater';
 
 // Stable WM_CLASS / app name in dev and packaged builds, so the desktop entry (and its dock icon) matches the windows.
@@ -27,7 +28,7 @@ if (needsX11) {
   const args = [...process.argv.slice(1), '--ozone-platform=x11'];
   // Inside an AppImage our binary lives in a FUSE mount (or temp extraction) that disappears when this process
   // exits, so the relaunch must start the .AppImage file itself.
-  app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE, args } : { args });
+  startCopy(process.env.APPIMAGE || process.execPath, args);
   app.exit(0);
 }
 

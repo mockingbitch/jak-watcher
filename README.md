@@ -167,6 +167,8 @@ Nút **Cập nhật** làm việc khác nhau tùy kiểu cài. File tải về l
 Bấm **Kiểm tra cập nhật** để kiểm tra ngay. Tắt việc tự kiểm tra bằng mục *Tự kiểm tra cập nhật* trong Cài đặt (`checkUpdates` trong `config.json`). Việc kiểm tra gửi một request tới `api.github.com`: GitHub thấy địa chỉ IP của bạn và version app (trong User-Agent), ngoài ra không gửi gì khác.
 
 > Bản v0.1.0 chưa có tính năng này: cần tự cài bản mới một lần, từ đó trở đi app tự báo.
+>
+> **Gói .deb v0.2.0 và v0.3.0 trên Wayland** báo *"đã huỷ nhập mật khẩu"* mà không hiện hộp thoại mật khẩu, do lỗi của app. Cần tự cài v0.3.1 trở lên một lần bằng `sudo apt install ./JakWatcher-<version>-linux-amd64.deb`, sau đó nút Cập nhật hoạt động bình thường.
 
 ## Always-on-top hoạt động thế nào
 

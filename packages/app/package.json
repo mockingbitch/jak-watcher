@@ -1,6 +1,6 @@
 {
   "name": "@jakwatcher/app",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Floating always-on-top monitor for Claude Code sessions across projects",
   "main": "dist/main.js",
   "author": {
@@ -19,7 +19,7 @@
     "dist:mac-zip": "tsc -p tsconfig.json && electron-builder --mac zip"
   },
   "dependencies": {
-    "@jakwatcher/core": "0.3.0"
+    "@jakwatcher/core": "0.3.1"
   },
   "devDependencies": {
     "electron": "45.7.0",

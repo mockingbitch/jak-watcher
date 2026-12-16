@@ -109,7 +109,7 @@ Hook `Stop` gửi kèm câu trả lời cuối của Claude. App chỉ xem câu 
 
 Khi bật app chỉ có một **bubble cú đêm** luôn nổi trên mọi cửa sổ, mặc định ở mép phải màn hình. Hai mắt cú là đèn trạng thái: xanh dương busy, vàng cần bạn, đỏ lỗi, xanh lá khi vừa xong; nhắm mắt khi mọi session rảnh, chớp mắt mỗi 5–9s khi thức. Viền bubble "thở" chậm khi có session busy hoặc đang chờ bạn. Badge góc phải là số session busy (hoặc số cần bạn). Tray icon và logo panel dùng cùng hình cú.
 - Màu theo trạng thái tổng: xanh dương + số = đang có N session busy, vàng + badge = có session cần bạn, đỏ = lỗi, xanh lá nháy = vừa xong, xám = tất cả rảnh.
-- **Click** bubble: mở/đóng panel đầy đủ ngay cạnh bubble (tự chọn bên trái/phải theo vị trí). **Kéo** bubble để di chuyển, vị trí được nhớ. **Chuột phải**: menu.
+- **Click** bubble: mở/đóng panel đầy đủ ngay cạnh bubble (tự chọn bên trái/phải theo vị trí). Nếu không ghim panel và nó đang bị cửa sổ khác che, click đưa nó lên trước thay vì đóng. **Kéo** bubble để di chuyển, vị trí được nhớ. **Chuột phải**: menu.
 - Trong panel: danh sách session theo dự án, elapsed, tool đang chạy, việc nền, cost; các nút ghim 📌, gọn ☰, thu gọn ⤡, thoát ✕; footer có 🔔 thông báo, 🔊 âm thanh, lọc idle, độ mờ, copy hook snippet.
 - **Hộp thoại comic**: khi một turn xong / Claude cần permission / lỗi, một bong bóng thoại có đuôi chỉ vào bubble hiện ra cạnh nó (xếp tối đa 3 tin, tự tắt sau 7–20s, rê chuột để giữ, click để tới cửa sổ). Tắt/bật ở tray → *Hộp thoại cạnh bubble* (`speech` trong config). Thông báo hệ thống là tùy chọn riêng.
 - **Rê chuột** lên bubble: hộp thoại liệt kê nhanh các session đang chạy (không cần mở panel).

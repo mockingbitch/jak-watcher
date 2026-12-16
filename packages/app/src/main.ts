@@ -276,8 +276,21 @@ function hoverSpeech(show: boolean): void {
   }, 350);
 }
 
+/**
+ * An unpinned panel can be open yet covered by other windows (or be on another workspace), which the OS still calls
+ * visible. It counts as "in front" from the moment it gets the focus until the focus leaves the app; the delay lets
+ * a click on the bubble or the tray icon, which takes the focus from the panel, still find it in front.
+ */
+let panelFront = false;
+function trackPanelFront(w: BrowserWindow): void {
+  w.on('focus', () => { panelFront = true; });
+  app.on('browser-window-blur', () => { setTimeout(() => { if (!BrowserWindow.getFocusedWindow()) panelFront = false; }, 500); });
+}
+function panelCovered(): boolean { return panelVisible() && !cfg.data.alwaysOnTop && !panelFront; }
+
 function showPanel(): void {
   if (!win) return;
+  if (panelCovered()) win.hide();   // mapping it again brings it to the front, on the current workspace
   if (process.env.JAKWATCHER_DEBUG) console.error('[panel] show from:', new Error().stack?.split('\n').slice(2, 5).join(' | '));
   anchorPanel();
   win.show(); win.focus();
@@ -287,7 +300,7 @@ function hidePanel(): void {
   win?.hide();
   bubble?.webContents.send('config', { ...cfg.data, panelOpen: false });
 }
-function togglePanel(): boolean { if (panelVisible()) { hidePanel(); return false; } showPanel(); return true; }
+function togglePanel(): boolean { if (panelVisible() && !panelCovered()) { hidePanel(); return false; } showPanel(); return true; }
 
 function startDrag(target: BrowserWindow): void {
   stopDrag();
@@ -611,6 +624,7 @@ app.whenReady().then(async () => {
   tray.setContextMenu(buildTrayMenu());
   tray.on('click', () => togglePanel());
   win = createWindow();
+  trackPanelFront(win);
   bubble = createBubble();
   speech = createSpeech();
   updater = new Updater(onUpdateState, () => { watcher.stop(); cfg.save(); });

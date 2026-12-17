@@ -8,6 +8,7 @@ import { ConfigStore } from './config';
 import { trayIcon } from './icon';
 import { Updater, kindLabel } from './updater';
 import { installShellExt, isGnome, refreshShellExtIfOutdated, shellExtStatus, shellFocus, type ShellExtStatus } from './gnome';
+import { BannerQueue } from './banners';
 import { isElevated, isLaunchAtLoginEnabled, launchCommand, relaunchElevated, setLaunchAtLogin, waitForParentExit } from './autostart';
 import { startCopy } from './relaunch';
 import type { UpdateState } from './updater';
@@ -367,6 +368,7 @@ function updateTray(s: SessionSnapshot[]): void {
 }
 
 const shownNotifications = new Set<Notification>();   // a collected Notification object loses its click handler
+const banners = new BannerQueue();
 
 /** System notification. A click jumps to the session's window, or opens the panel when there is none to jump to. */
 function notify(title: string, body: string, urgent = false, sessionId?: string): void {
@@ -375,15 +377,16 @@ function notify(title: string, body: string, urgent = false, sessionId?: string)
     const n = new Notification({ title, body, silent: !cfg.data.sound, urgency: urgent ? 'critical' : 'normal' });
     n.on('click', () => {
       shownNotifications.delete(n);
+      banners.gone(n);
       if (!sessionId) { showPanel(); return; }
       void focusById(sessionId).then(err => { if (err) showPanel(); });
     });
-    n.on('close', () => shownNotifications.delete(n));
+    n.on('close', () => { shownNotifications.delete(n); banners.gone(n); });
     shownNotifications.add(n);
     if (shownNotifications.size > 50) shownNotifications.delete(shownNotifications.values().next().value!);
-    n.show();
+    if (process.platform === 'linux') banners.add(n); else n.show();
   } else if (process.platform === 'linux') {
-    execFile('notify-send', ['-a', 'JakWatcher', ...(urgent ? ['-u', 'critical'] : []), title, body], () => {});
+    execFile('notify-send', ['-a', 'JakWatcher', '-t', '5000', ...(urgent ? ['-u', 'critical'] : []), title, body], () => {});
   }
   if (cfg.data.sound) shell.beep();
 }
